@@ -730,7 +730,7 @@ async function save(){
    Cabecera: textos, idioma, instalar app
    ===================================================================== */
 $("#tagline").textContent=t("Parques de street workout de todo el mundo");
-$("#addBtn").textContent=t("+ Añadir parque");
+$("#addBtn").innerHTML=`<span class="lg">${esc(t("+ Añadir parque"))}</span><span class="sm">+ ${esc(t("Añadir"))}</span>`;$("#addBtn").setAttribute("aria-label",t("+ Añadir parque").replace(/^\+\s*/,""));
 $("#installBtn").textContent=t("Instalar app");
 $("#map").setAttribute("aria-label",t("Mapa con parques de calistenia"));
 const ls=$("#lang");ls.value=lang;ls.setAttribute("aria-label",t("Idioma"));
