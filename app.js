@@ -429,7 +429,7 @@ function renderList(){
     <div class="sortrow"><span class="muted">${S.loaded?t("{a} de {b}",{a:arr.length,b:S.parks.size}):""}</span>
       <label>${t("Ordenar:")} <select id="sort"><option value="cerca"${S.sort==="cerca"?" selected":""}>${S.myPos?t("Más cerca de ti"):t("Cerca del centro del mapa")}</option><option value="valorados"${S.sort==="valorados"?" selected":""}>${t("Mejor valorados")}</option><option value="recientes"${S.sort==="recientes"?" selected":""}>${t("Más recientes")}</option></select></label></div>
     ${body}
-    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 3 meses.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
+    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
     </div>`;
   const qi=$("#q");
@@ -642,7 +642,7 @@ function trStatus(m){
   if(m.estado==="pausado")return `<div class="banner warn">${t("Tu perfil está pausado y no aparece en el mapa. Escríbenos si crees que es un error.")}</div>`;
   if(m.estado==="aprobado"&&al)return `<div class="banner ok">✓ ${esc(t("Tu perfil está publicado hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   if(m.estado==="aprobado")return `<div class="banner warn">${t("Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.",{d:m.pagadoHasta?fmtISO(m.pagadoHasta):"—"})}</div>`;
-  if(m.regalo)return `<div class="banner ok">🎁 ${esc(t("Tienes 3 meses de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
+  if(m.regalo)return `<div class="banner ok">🎁 ${esc(t("Tienes 1 mes de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   return `<div class="banner">${t("Recibimos tu perfil. Se publica cuando lo revisemos y se confirme el primer pago.")}</div>`;
 }
 function payBox(){
@@ -657,7 +657,7 @@ function payBox(){
 function giftBox(m){
   if(API.demo||(m&&m.regalo))return "";
   const own=[...S.parks.values()].filter(p=>p.creadoPor&&p.creadoPor===API.me),sent=own.length>0;
-  return `<div class="banner gift">🎁 <b>${t("3 meses gratis")}</b> ${own.some(p=>p.estado==="aprobado")?t("Ya tienes un parque aprobado: al enviar tu perfil se suman 3 meses gratis."):sent?t("Ya agregaste un parque desde este dispositivo: cuando lo aprobemos, se suman 3 meses gratis a tu perfil."):t("Agrega al mapa un parque que todavía no esté (desde este mismo teléfono o navegador). Cuando lo aprobemos, se suman 3 meses gratis a tu perfil.")}${sent?"":` <a href="#" id="trGift">${t("Agregar un parque")}</a>`}</div>`;
+  return `<div class="banner gift">🎁 <b>${t("1 mes gratis")}</b> ${own.some(p=>p.estado==="aprobado")?t("Ya tienes un parque aprobado: al enviar tu perfil se suma 1 mes gratis."):sent?t("Ya agregaste un parque desde este dispositivo: cuando lo aprobemos, se suma 1 mes gratis a tu perfil."):t("Agrega al mapa un parque que todavía no esté (desde este mismo teléfono o navegador). Cuando lo aprobemos, se suma 1 mes gratis a tu perfil.")}${sent?"":` <a href="#" id="trGift">${t("Agregar un parque")}</a>`}</div>`;
 }
 function renderTrainer(){
   setHash("#entrenador");
@@ -759,9 +759,9 @@ function adminTrainers(){
   const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Inactivo: venció el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
   const stp=x=>x.estado==="pendiente"&&x.pagadoHasta&&x.pagadoHasta>=h?" · "+t("pagado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):"";
   return `<h3>${t("Entrenadores")} (${list.length})</h3>
-    <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")} ${t("Quien agrega un parque recibe 3 meses gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.")}</p>
+    <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")} ${t("Quien agrega un parque recibe 1 mes gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.")}</p>
     ${list.length?`<div class="list">${list.map(x=>`<div class="modrow">
-      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x)+stp(x))}</span>${x.regalo?` <span class="tag coach">🎁 ${t("Regalo 3 meses")}</span>`:""}<br>
+      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x)+stp(x))}</span>${x.regalo?` <span class="tag coach">🎁 ${t("Regalo 1 mes")}</span>`:""}<br>
       <span class="note">${esc(x.email)}${x.whatsapp?" · +"+esc(x.whatsapp):""}${x.instagram?" · @"+esc(x.instagram):""}</span><br>
       <span class="note">${esc(x.parques.map(id=>S.parks.get(id)?.nombre).filter(Boolean).join(", ")||t("Sin parques"))}</span>
       ${x.bio?`<p class="note" style="margin:4px 0 0;white-space:pre-line">${esc(x.bio)}</p>`:""}</div>

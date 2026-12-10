@@ -26,7 +26,7 @@ create table if not exists public.entrenadores (
   editado         timestamptz not null default now(),
   check (whatsapp <> '' or instagram <> '')
 );
-alter table public.entrenadores add column if not exists regalo boolean not null default false;  -- ya recibió los 3 meses de regalo
+alter table public.entrenadores add column if not exists regalo boolean not null default false;  -- ya recibió el mes de regalo
 create index if not exists entrenadores_parques_idx on public.entrenadores using gin (parques);
 
 -- Quien no es admin no puede tocar el estado ni la fecha de pago.
@@ -72,9 +72,9 @@ create or replace view public.entrenadores_publicos as
   where estado = 'aprobado' and pagado_hasta >= current_date;
 grant select on public.entrenadores_publicos to anon, authenticated;
 
--- ---------- Regalo: 3 meses gratis a quien agrega un parque ----------
+-- ---------- Regalo: 1 mes gratis a quien agrega un parque ----------
 -- Cuando un admin aprueba un parque, si quien lo creó tiene perfil de entrenador y aún no recibió el regalo,
--- se le suman 3 meses. También funciona al revés: si el parque ya estaba aprobado y después crea su perfil.
+-- se le suma 1 mes. También funciona al revés: si el parque ya estaba aprobado y después crea su perfil.
 -- El perfil igual tiene que estar 'aprobado' por un admin para salir en el mapa.
 create or replace function public.dar_regalo(uid uuid) returns void
 language plpgsql security definer set search_path = public as $$
@@ -83,7 +83,7 @@ begin
   if not exists (select 1 from public.parques where creado_por = uid and estado = 'aprobado') then return; end if;
   perform set_config('app.regalo', '1', true);
   update public.entrenadores
-     set pagado_hasta = (greatest(coalesce(pagado_hasta, current_date), current_date) + interval '3 months')::date,
+     set pagado_hasta = (greatest(coalesce(pagado_hasta, current_date), current_date) + interval '1 month')::date,
          regalo = true
    where usuario = uid and not regalo;
   perform set_config('app.regalo', '', true);
