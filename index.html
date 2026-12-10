@@ -24,11 +24,12 @@
   <header class="top">
     <div class="brand">
       <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true"><rect x="3" y="4" width="28" height="3" rx="1.5" fill="var(--accent)"/><rect x="5" y="4" width="3" height="24" fill="currentColor"/><rect x="26" y="4" width="3" height="24" fill="currentColor"/><rect x="11" y="16" width="12" height="2.5" rx="1.2" fill="currentColor"/></svg>
-      <div><h1>Mapa Calistenia</h1><small>Parques de street workout de todo el mundo</small></div>
+      <div><h1>Mapa Calistenia</h1><small id="tagline">Parques de street workout de todo el mundo</small></div>
     </div>
     <span class="count" id="count">Cargando…</span>
     <button class="btn ghost hbtn" id="installBtn" type="button" hidden>Instalar app</button>
     <button class="btn ghost hbtn" id="adminBtn" type="button" hidden>Moderar</button>
+    <select id="lang" class="langsel" aria-label="Idioma"><option value="es">ES</option><option value="en">EN</option><option value="pt">PT</option></select>
     <button class="btn primary" id="addBtn" type="button">+ Añadir parque</button>
   </header>
   <main>
@@ -39,6 +40,7 @@
 <script src="vendor/maplibre-gl.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="config.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

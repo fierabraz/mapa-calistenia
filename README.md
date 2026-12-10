@@ -1,11 +1,17 @@
 # Mapa Calistenia
 
-Mapa colaborativo de parques de calistenia y street workout de todo el mundo: ubicación exacta sobre un mapa de calles real, equipamiento, hasta 3 fotos por parque y valoraciones de 1 a 5 estrellas.
+Mapa colaborativo e internacional de parques de calistenia y street workout: cualquier persona, en cualquier país, puede añadir parques con su ubicación exacta, equipamiento, hasta 3 fotos, valoraciones y comentarios.
 
-- **Mapa**: [MapLibre GL JS](https://maplibre.org) con teselas de [OpenFreeMap](https://openfreemap.org) (datos © OpenStreetMap). Gratis y sin clave.
-- **GPS**: botón "Usar mi ubicación actual" al añadir un parque y "Cerca de mí" para ordenar la lista. Funciona porque la web se sirve por HTTPS.
+- **Mapa de calles real**: [MapLibre GL JS](https://maplibre.org) con teselas de [OpenFreeMap](https://openfreemap.org) (datos © OpenStreetMap), con los nombres del mapa en el idioma de cada persona. Gratis y sin clave.
+- **Idiomas**: español, inglés y portugués. Se detecta el idioma del navegador y se puede cambiar con el selector de la cabecera. Los textos están en `i18n.js`.
+- **GPS**: "Usar mi ubicación actual" al añadir un parque y "Cerca de mí" para ordenar la lista. La ciudad y el país se rellenan solos en cualquier país (Nominatim de OpenStreetMap), y el buscador encuentra cualquier ciudad o dirección del mundo pulsando Intro.
+- **Filtros** por equipamiento, servicios y valoración mínima.
+- **Rutinas sugeridas** (principiante, intermedio, avanzado) según el equipamiento de cada parque.
+- **Comentarios y avisos** de parque dañado o cerrado.
+- **Moderación**: los parques nuevos quedan pendientes hasta que un administrador los aprueba. Panel en `#admin`.
+- **App instalable (PWA)** que abre sin conexión con los últimos parques, mapas y fotos vistos.
+- **Enlace directo** a cada parque (`…/#p-<id>`) y botón Compartir.
 - **Datos y fotos públicos**: [Supabase](https://supabase.com) (Postgres + Storage). Cada visitante recibe una cuenta anónima la primera vez que guarda algo, sin registrarse.
-- **Ciudad y país automáticos** al marcar el punto (Nominatim de OpenStreetMap).
 - Sin compilación: HTML, CSS y JS estáticos. Las librerías están en `vendor/`.
 
 Mientras `config.js` esté vacío, la web funciona en **modo demostración** (los parques se guardan solo en el navegador de cada persona).
@@ -18,11 +24,14 @@ Mientras `config.js` esté vacío, la web funciona en **modo demostración** (lo
 
 ## 2. Conectar la base de datos (Supabase, plan gratuito)
 
-1. Crea una cuenta en https://supabase.com y un proyecto nuevo (región cercana, p. ej. Europa).
-2. **SQL Editor → New query**: pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**. Crea las tablas `parques` y `valoraciones`, el bucket de fotos `fotos` y todas las reglas de seguridad.
-3. **Authentication → Sign In / Providers**: activa **Allow anonymous sign-ins**.
-   Recomendado contra spam: Authentication → Attack Protection → activa CAPTCHA (Cloudflare Turnstile) más adelante.
-4. **Project Settings → API** (o *Connect*): copia la *Project URL* y la clave *anon / publishable* en `config.js`:
+1. Crea una cuenta en https://supabase.com (puedes entrar con GitHub) y pulsa **New project**. Nombre: `mapa-calistenia`; contraseña de la base de datos: genera una y guárdala; región: **South America (São Paulo)** si la mayoría de visitas serán de Sudamérica.
+2. **SQL Editor → New query**: pega el contenido de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**. Crea las tablas, el bucket de fotos y todas las reglas de seguridad. Se puede volver a ejecutar sin perder datos.
+3. **Authentication → Sign In / Providers**: activa **Allow anonymous sign-ins** y guarda.
+4. **Tu cuenta de administración**: Authentication → Users → **Add user → Create new user** con tu email y una contraseña, marcando *Auto Confirm User*. Después, en SQL Editor ejecuta (con tu email):
+   ```sql
+   insert into public.admins (user_id) select id from auth.users where email = 'TU-EMAIL' on conflict do nothing;
+   ```
+5. **Project Settings → API** (o el botón *Connect*): copia la *Project URL* y la clave *anon / publishable* en `config.js`:
    ```js
    window.CONFIG = {
      supabaseUrl: "https://xxxxxxxx.supabase.co",
@@ -30,9 +39,11 @@ Mientras `config.js` esté vacío, la web funciona en **modo demostración** (lo
    };
    ```
    Esa clave es pública por diseño; nunca pongas aquí la *service_role / secret*.
-5. Haz commit del cambio. GitHub Pages se actualiza solo.
+6. Haz commit del cambio. GitHub Pages se actualiza solo.
 
-Reglas que aplica la base de datos: cualquiera puede ver parques y valoraciones; para crear hace falta sesión (anónima vale); cada cuenta solo borra sus parques y fotos; una valoración por persona y parque; máximo 3 fotos de 3 MB; máximo 20 parques por cuenta y día.
+Para moderar, abre la web, baja hasta **Acceso de moderación** (o ve a `…/#admin`) y entra con tu email y contraseña. Verás los parques pendientes y los avisos abiertos.
+
+Reglas que aplica la base de datos: cualquiera ve los parques aprobados, las valoraciones y los comentarios; para crear hace falta sesión (anónima vale); los parques nuevos entran como pendientes y solo los ve quien los creó hasta que un admin los aprueba; cada cuenta borra solo lo suyo y el admin puede borrar todo; una valoración por persona y parque; máximo 3 fotos de 3 MB; máximo 20 parques y 30 comentarios por cuenta y día.
 
 ## 3. Dominio propio (opcional)
 
