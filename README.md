@@ -45,6 +45,20 @@ Para moderar, abre la web, baja hasta **Acceso de moderación** (o ve a `…/#ad
 
 Reglas que aplica la base de datos: cualquiera ve los parques aprobados, las valoraciones y los comentarios; para crear hace falta sesión (anónima vale); los parques nuevos entran como pendientes y solo los ve quien los creó hasta que un admin los aprueba; cada cuenta borra solo lo suyo y el admin puede borrar todo; una valoración por persona y parque; máximo 5 fotos de 3 MB; máximo 20 parques y 30 comentarios por cuenta y día.
 
+## Entrenadores (suscripción mensual)
+
+Los entrenadores publican su perfil (foto, presentación, especialidades, precio, WhatsApp/Instagram y hasta 5 parques) desde **¿Eres entrenador?** en la lista o desde la ficha de un parque (`…/#entrenador`). Su perfil aparece en esos parques **solo mientras tenga el mes pagado**. La gente los contacta gratis.
+
+1. **Activar en la base de datos**: SQL Editor → New query → pega [`supabase/entrenadores.sql`](supabase/entrenadores.sql) → Run.
+2. **Precio y enlace de pago** en `config.js`:
+   ```js
+   entrenadores: { precio: "$5.000 al mes", pagoUrl: "https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..." }
+   ```
+   El enlace puede ser un plan de suscripción de Mercado Pago, Flow o cualquier otro. Si lo dejas vacío, la web les dice que les escribirás por email.
+3. **Activar a quien paga**: en `#admin` → Entrenadores, busca su email (es privado, solo lo ves tú) y pulsa **+1 mes**. El perfil sale en el mapa hasta esa fecha y se oculta solo cuando vence. También puedes **Pausar** o **Borrar**.
+
+El perfil queda ligado a la cuenta anónima del navegador donde se creó: para editarlo hay que volver desde el mismo teléfono o navegador (o lo editas tú en Supabase → Table Editor → `entrenadores`).
+
 ## 3. Dominio propio (opcional)
 
 1. Compra el dominio (p. ej. `mapacalistenia.com`) en cualquier registrador.

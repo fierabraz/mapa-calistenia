@@ -71,7 +71,7 @@ h3{font-family:var(--font-display);font-weight:800;font-size:15px;margin:0;text-
 
 .search{display:flex;gap:8px}
 .search input{flex:1;min-width:0}
-input[type=text],input[type=search],textarea,select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:16px}
+input[type=text],input[type=search],input[type=tel],input[type=email],input[type=password],textarea,select{width:100%;border:1px solid var(--line);background:var(--bg);border-radius:12px;padding:10px 12px;font-size:16px}
 textarea{min-height:80px;resize:vertical}
 label.f{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:14px}
 label.f span.hint{font-weight:400;color:var(--muted);font-size:12.5px}
@@ -198,3 +198,30 @@ header.top .btn,header.top .langsel{white-space:nowrap;flex:none}
 #addBtn .sm{display:none}
 @media (max-width:520px){.brand h1{font-size:17px;line-height:1;white-space:normal}header .btn.primary{font-size:14px;padding:6px 12px}#addBtn .lg{display:none}#addBtn .sm{display:inline}}
 @media (max-width:359px){.brand h1{font-size:14px}header.top{gap:6px}}
+
+/* Entrenadores */
+.tag.coach{background:var(--accent);color:var(--accent-ink)}
+.coach-cta{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:14px;padding:12px 14px;margin-top:8px;background:var(--bg)}
+.coach-cta .btn{flex:none}
+@media (max-width:420px){.coach-cta{flex-direction:column;align-items:stretch}}
+.trainers{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+.trainer{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.thead{display:flex;gap:12px;align-items:center;position:relative}
+.tphoto{width:56px;height:56px;border-radius:50%;object-fit:cover;flex:none;background:var(--line)}
+img.tphoto+.tphoto.empty{display:none}
+.tphoto.empty{display:grid;place-items:center;background:var(--accent);color:var(--accent-ink);font-family:var(--font-display);font-weight:900;font-size:20px}
+.tname{font-family:var(--font-display);font-weight:900;font-size:17px;text-transform:uppercase}
+.tprice{font-size:14px;color:var(--muted);font-weight:600}
+.note a{color:var(--steel)}
+.tbio{margin:0;white-space:pre-line;overflow-wrap:anywhere;font-size:14px}
+.chip.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);cursor:default;display:inline-flex;align-items:center;gap:4px}
+.chipx{background:none;border:0;cursor:pointer;font-size:16px;line-height:1;padding:0 2px;color:inherit}
+.picks{gap:0;margin-top:6px}
+.pick{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:9px 2px;cursor:pointer;color:var(--ink);font:inherit}
+.pick:hover b{text-decoration:underline}
+.trphoto{display:flex;align-items:center;gap:12px}
+.slot.round{width:84px;height:84px;border-radius:50%;flex:none;aspect-ratio:auto}
+.paybox{border:2px solid var(--accent);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.paybox h3{margin:0}
+.pprice{font-family:var(--font-display);font-weight:900;font-size:22px}
+.banner.ok{border-color:var(--ok)}

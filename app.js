@@ -7,6 +7,9 @@ const LABEL=Object.fromEntries(EQUIP.concat(EXTRAS));
 const lbl=k=>LABEL[k]?t(LABEL[k]):k;
 const TIPOS={comentario:"Comentario",danado:"Está dañado",cerrado:"Está cerrado"};
 const MAX_PHOTOS=5;
+const ESPEC=[["principiantes","Principiantes"],["fuerza","Fuerza y dominadas"],["skills","Skills (muscle-up, front lever, planche)"],["parada","Parada de manos"],["movilidad","Movilidad y flexibilidad"],["peso","Bajar de peso"],["ninos","Niños y jóvenes"],["mayores","Personas mayores"],["online","También online"]];
+const ESPEC_L=Object.fromEntries(ESPEC);
+const MAX_TR_PARKS=5;
 // Mapa limpio (positron) de día y oscuro de noche, según el celular. Si un estilo no responde, se usa liberty.
 const MAP_STYLES={light:"https://tiles.openfreemap.org/styles/positron",dark:"https://tiles.openfreemap.org/styles/dark",fallback:"https://tiles.openfreemap.org/styles/liberty"};
 const darkMQ=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):{matches:false,addEventListener(){}};
@@ -18,6 +21,12 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const panel=$("#panel");
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)});
 const fmtDate=d=>new Date(d).toLocaleDateString(lang,{day:"numeric",month:"long",year:"numeric"});
+const pad2=n=>String(n).padStart(2,"0");
+const isoDate=d=>d.getFullYear()+"-"+pad2(d.getMonth()+1)+"-"+pad2(d.getDate());
+const hoyISO=()=>isoDate(new Date());
+// Suma un mes a una fecha AAAA-MM-DD (si ya venció o no hay fecha, cuenta desde hoy).
+function sumarMes(iso){const h=hoyISO();const b=iso&&iso>h?iso:h;const [y,m,d]=b.split("-").map(Number);const x=new Date(y,m,d);if(x.getDate()!==d)x.setDate(0);return isoDate(x)}
+const fmtISO=iso=>{const [y,m,d]=String(iso).split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString(lang,{day:"numeric",month:"long",year:"numeric"})};
 const nParks=n=>t(n===1?"{n} parque":"{n} parques",{n});
 
 /* Íconos de equipamiento (los mismos trazos se usan en la ficha y en los marcadores del mapa) */
@@ -93,6 +102,28 @@ function SupabaseBackend(){
   B.adminLogin=async(email,password)=>{const {error}=await sb.auth.signInWithPassword({email,password});if(error)throw error};
   B.logout=async()=>{await sb.auth.signOut();B.me=null;B.email=null;B.admin=false};
   B.photoUrl=p=>sb.storage.from("fotos").getPublicUrl(p).data.publicUrl;
+  // Entrenadores: la lista pública sale de la vista entrenadores_publicos (sin email); el perfil propio y el panel admin leen la tabla.
+  const fromTr=r=>({id:r.id,usuario:r.usuario,nombre:r.nombre,foto:r.foto||"",bio:r.bio||"",especialidades:r.especialidades||[],precio:r.precio||"",
+    whatsapp:r.whatsapp||"",instagram:r.instagram||"",email:r.email||"",parques:r.parques||[],estado:r.estado||"aprobado",pagadoHasta:r.pagado_hasta||null,creado:Date.parse(r.creado)||0});
+  const toTr=d=>({nombre:d.nombre,bio:d.bio,especialidades:d.especialidades,precio:d.precio,whatsapp:d.whatsapp,instagram:d.instagram,email:d.email,parques:d.parques});
+  B.loadTrainers=async()=>chk(await sb.from("entrenadores_publicos").select("*").limit(5000)).map(fromTr);
+  B.myTrainer=async()=>{if(!B.me)return null;const d=chk(await sb.from("entrenadores").select("*").eq("usuario",B.me).maybeSingle());return d?fromTr(d):null};
+  B.allTrainers=async()=>chk(await sb.from("entrenadores").select("*").order("creado",{ascending:false}).limit(5000)).map(fromTr);
+  B.saveTrainer=async(d,blob,prev)=>{
+    const me=await ensureUser();const row=toTr(d);let nueva=null;
+    if(blob){nueva=me+"/entrenador-"+uuid()+".jpg";
+      const {error}=await sb.storage.from("fotos").upload(nueva,blob,{contentType:"image/jpeg",upsert:false});
+      if(error)throw Object.assign(new Error(error.message),{code:"photo"});row.foto=nueva}
+    const q=prev?sb.from("entrenadores").update(row).eq("id",prev.id):sb.from("entrenadores").insert(row);
+    const {data,error}=await q.select().single();
+    if(error){if(nueva)sb.storage.from("fotos").remove([nueva]);throw error}
+    if(nueva&&prev&&prev.foto)sb.storage.from("fotos").remove([prev.foto]);
+    return fromTr(data);
+  };
+  B.adminTrainer=async(id,patch)=>{const row={};if("estado" in patch)row.estado=patch.estado;if("pagadoHasta" in patch)row.pagado_hasta=patch.pagadoHasta;
+    return fromTr(chk(await sb.from("entrenadores").update(row).eq("id",id).select().single()))};
+  B.deleteTrainer=async tr=>{const {error,count}=await sb.from("entrenadores").delete({count:"exact"}).eq("id",tr.id);
+    if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"});if(tr.foto)sb.storage.from("fotos").remove([tr.foto])};
   return B;
 }
 
@@ -118,6 +149,19 @@ function DemoBackend(){
   B.deleteComment=async cid=>{const db=read();db.comments=db.comments.filter(c=>c.id!==cid);write(db)};
   B.resolveComment=async cid=>{const db=read();db.comments.forEach(c=>{if(c.id===cid)c.resuelto=true});write(db)};
   B.photoUrl=p=>p;
+  // En modo demostración el perfil de entrenador se publica al momento, como si ya estuviera pagado.
+  const TK=K+"-entrenadores";
+  const readT=()=>{try{return JSON.parse(localStorage.getItem(TK))||{}}catch(e){return{}}};
+  const writeT=d=>{try{localStorage.setItem(TK,JSON.stringify(d))}catch(e){throw Object.assign(new Error("full"),{code:"quota"})}};
+  B.loadTrainers=async()=>Object.values(readT()).filter(x=>x.estado==="aprobado"&&x.pagadoHasta>=hoyISO());
+  B.myTrainer=async()=>readT()[B.me]||null;
+  B.allTrainers=async()=>Object.values(readT());
+  B.saveTrainer=async(d,blob,prev)=>{
+    const db=readT();const tr={...(prev||{id:uuid(),usuario:B.me,creado:Date.now(),estado:"aprobado",pagadoHasta:sumarMes(hoyISO())}),...d};
+    if(blob)tr.foto=await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(blob)});
+    db[B.me]=tr;writeT(db);return tr;
+  };
+  B.deleteTrainer=async tr=>{const db=readT();delete db[tr.usuario];writeT(db)};
   return B;
 }
 
@@ -178,7 +222,9 @@ function rutinas(equip){
    Estado
    ===================================================================== */
 const S={parks:new Map(),ratings:[],reports:[],comments:{},loaded:false,offline:false,error:null,view:"lista",sel:null,q:"",filters:new Set(),minStars:0,sort:"cerca",
-  draft:null,myPos:null,geoMsg:"",tab:"info",filtersOpen:false};
+  draft:null,myPos:null,geoMsg:"",tab:"info",filtersOpen:false,trainers:[],allTr:[],mine:undefined,trParks:[],trQ:""};
+const TRCFG=CFG.entrenadores||{};
+const trainersFor=id=>S.trainers.filter(x=>(x.parques||[]).includes(id));
 
 /* =====================================================================
    Mapa (MapLibre + teselas OpenStreetMap de OpenFreeMap)
@@ -336,19 +382,19 @@ const parkUrl=id=>location.origin+location.pathname+"#p-"+id;
    ===================================================================== */
 function render(){
   $("#count").textContent=S.loaded?nParks(S.parks.size):(S.error?t("Sin conexión"):t("Cargando…"));
-  const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length;
+  const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;
   const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=t("Moderar")+(pend?" ("+pend+")":"");
   syncMap();
-  if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else renderList();
+  if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else if(S.view==="entrenador")renderTrainer();else renderList();
 }
 const demoBanner=()=>API.demo?`<div class="banner"><b>${t("Modo demostración.")}</b> ${t("Esta web aún no está conectada a la base de datos pública: los parques que añadas se guardan solo en este navegador.")}</div>`:"";
 const offlineBanner=()=>S.offline?`<div class="banner">${t("Sin conexión: estás viendo los últimos parques guardados en este dispositivo.")}</div>`:"";
 
 function renderList(){
   if(S.view!=="lista")return;
-  setHash("");
+  if(S.loaded)setHash(""); // antes de cargar no se borra: así funcionan los enlaces directos (#p-…, #admin, #entrenador)
   const ref=S.myPos||(()=>{const c=map.getCenter();return{lat:c.lat,lng:c.lng}})();
-  let arr=[...S.parks.entries()].map(([id,p])=>({id,p,d:km(ref,p),r:rating(id),a:alertsFor(id)}));
+  let arr=[...S.parks.entries()].map(([id,p])=>({id,p,d:km(ref,p),r:rating(id),a:alertsFor(id),tr:trainersFor(id).length}));
   const q=normal(S.q).trim();
   if(q)arr=arr.filter(x=>normal([x.p.nombre,x.p.ciudad,x.p.pais,x.p.descripcion].join(" ")).includes(q));
   if(S.filters.size)arr=arr.filter(x=>[...S.filters].every(f=>(x.p.equipamiento||[]).includes(f)||(x.p.extras||[]).includes(f)));
@@ -366,6 +412,7 @@ function renderList(){
       <span class="item-body"><span class="item-name">${esc(x.p.nombre)}</span>
       ${x.p.estado==="pendiente"?`<span class="tag">${t("Pendiente de revisión")}</span>`:""}
       ${x.a.length?`<span class="tag warn">⚠ ${esc(t(TIPOS[x.a[0].tipo]))}</span>`:""}
+      ${x.tr?`<span class="tag coach">${esc(t(x.tr===1?"{n} entrenador":"{n} entrenadores",{n:x.tr}))}</span>`:""}
       <span class="item-meta"><span>${esc([x.p.ciudad,x.p.pais].filter(Boolean).join(", ")||t("Sin ciudad"))}</span>${S.sort==="cerca"?`<span class="mono">${fmtKm(x.d)}</span>`:""}</span>
       <span class="item-meta">${x.r.n?`<span class="stars">${starStr(x.r.avg)}</span><span>${fmtAvg(x.r.avg)} (${x.r.n})</span>`:`<span>${t("Sin valoraciones")}</span>`}<span>${t("{n} elementos",{n:(x.p.equipamiento||[]).length})}</span></span></span></button>`}).join("")}</div>`;
   panel.innerHTML=`<div class="view">
@@ -382,6 +429,7 @@ function renderList(){
     <div class="sortrow"><span class="muted">${S.loaded?t("{a} de {b}",{a:arr.length,b:S.parks.size}):""}</span>
       <label>${t("Ordenar:")} <select id="sort"><option value="cerca"${S.sort==="cerca"?" selected":""}>${S.myPos?t("Más cerca de ti"):t("Cerca del centro del mapa")}</option><option value="valorados"${S.sort==="valorados"?" selected":""}>${t("Mejor valorados")}</option><option value="recientes"${S.sort==="recientes"?" selected":""}>${t("Más recientes")}</option></select></label></div>
     ${body}
+    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")}</span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
     </div>`;
   const qi=$("#q");
@@ -398,6 +446,7 @@ function renderList(){
   const a=panel.querySelector('[data-act="add"]');a&&a.addEventListener("click",startNew);
   const rt=panel.querySelector('[data-act="retry"]');rt&&rt.addEventListener("click",load);
   const al=$("#adminLink");al&&al.addEventListener("click",e=>{e.preventDefault();openAdmin()});
+  const tl=$("#trLink");tl&&tl.addEventListener("click",()=>openTrainer());
 }
 function nearMe(){
   if(!navigator.geolocation){S.geoMsg=t("Este navegador no permite compartir la ubicación.");renderList();return}
@@ -470,6 +519,7 @@ function renderDetail(){
     <div><h3>${t("Tu valoración")}</h3><div class="rate" id="rate" role="group" aria-label="${esc(t("Valora de 1 a 5"))}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${n<=r.mine?"on":""}" aria-label="${esc(t("{n} de 5",{n}))}">★</button>`).join("")}</div><div class="note" id="rmsg"></div></div>
     ${p.descripcion?`<p style="margin:0;white-space:pre-line">${esc(p.descripcion)}</p>`:""}
     <div><h3>${t("Equipamiento")}</h3>${(p.equipamiento||[]).length?`<div class="eqgrid">${p.equipamiento.map(k=>`<span class="eq">${EQ_ICON[k]?svgI(EQ_ICON[k],22):""}${esc(lbl(k))}</span>`).join("")}</div>`:`<div class="muted" style="margin-top:6px">${t("Sin indicar")}</div>`}</div>
+    ${trainersBlock(id,p)}
     ${(p.extras||[]).length?`<div><h3>${t("Servicios")}</h3><div class="chips" style="margin-top:6px">${p.extras.map(k=>`<span class="chip static">${esc(lbl(k))}</span>`).join("")}</div></div>`:""}
     <dl class="kv"><dt>${t("Coordenadas")}</dt><dd class="mono">${ll}</dd>
       ${dist?`<dt>${t("Distancia")}</dt><dd>${esc(t("{d} de ti",{d:dist}))}</dd>`:""}
@@ -513,6 +563,8 @@ function renderDetail(){
     gal.addEventListener("scroll",()=>{const i=Math.round(gal.scrollLeft/(gal.clientWidth+8));$("#gidx").textContent=(i+1)+" / "+fotos.length},{passive:true});
   }
   if(S.tab==="info"){
+    const tc=$("#trHere");tc&&tc.addEventListener("click",e=>{e.preventDefault();openTrainer(id)});
+    panel.querySelectorAll("img.tphoto").forEach(i=>i.addEventListener("error",()=>i.remove()));
     $("#copyll").addEventListener("click",e=>copy(ll,e.currentTarget));
     panel.querySelectorAll("#rate button").forEach(b=>b.addEventListener("click",()=>rate(id,+b.dataset.n)));
     const del=$("#del");
@@ -556,6 +608,170 @@ async function resolveReport(cid,btn){
 }
 
 /* =====================================================================
+   Entrenadores (perfil de pago mensual que aparece en los parques)
+   ===================================================================== */
+function trainerCard(x,p){
+  const ini=String(x.nombre||"?").trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+  const msg=encodeURIComponent(t("Hola {n}, te vi en Mapa Calistenia ({p}). Quiero información sobre tus clases.",{n:x.nombre,p:p?p.nombre:""}));
+  return `<div class="trainer">
+    <div class="thead">${x.foto?`<img class="tphoto" src="${esc(API.photoUrl(x.foto))}" alt="" loading="lazy">`:""}<span class="tphoto empty" aria-hidden="true">${esc(ini)}</span>
+      <div><b class="tname">${esc(x.nombre)}</b>${x.precio?`<div class="tprice">${esc(x.precio)}</div>`:""}</div></div>
+    ${(x.especialidades||[]).length?`<div class="chips">${x.especialidades.map(k=>`<span class="chip static">${esc(ESPEC_L[k]?t(ESPEC_L[k]):k)}</span>`).join("")}</div>`:""}
+    ${x.bio?`<p class="tbio">${esc(x.bio)}</p>`:""}
+    <div class="row">${x.whatsapp?`<a class="btn primary" href="https://wa.me/${esc(x.whatsapp)}?text=${msg}" target="_blank" rel="noopener">WhatsApp</a>`:""}${x.instagram?`<a class="btn" href="https://www.instagram.com/${esc(x.instagram)}/" target="_blank" rel="noopener">Instagram</a>`:""}</div>
+  </div>`;
+}
+function trainersBlock(id,p){
+  const list=trainersFor(id);
+  return `<div><h3>${t("Entrenadores en este parque")}</h3>
+    ${list.length?`<div class="trainers">${list.map(x=>trainerCard(x,p)).join("")}</div>`:""}
+    <p class="note" style="margin:6px 0 0">${list.length?"":t("Todavía no hay entrenadores en este parque.")+" "}<a href="#entrenador" id="trHere">${t("¿Das clases aquí? Publica tu perfil")}</a></p></div>`;
+}
+let trPhoto=null;
+async function openTrainer(parkId){
+  S.view="entrenador";S.sel=null;clearDraft();S.mine=undefined;S.trQ="";S.trOk="";trPhoto=null;
+  setSheet("full");render();panel.scrollTop=0;
+  try{S.mine=await API.myTrainer()}catch(e){S.mine=null}
+  S.trParks=S.mine?S.mine.parques.filter(x=>S.parks.has(x)):[];
+  if(parkId&&!S.trParks.includes(parkId)&&S.trParks.length<MAX_TR_PARKS)S.trParks.push(parkId);
+  if(S.view==="entrenador")renderTrainer();
+}
+function trStatus(m){
+  if(API.demo)return `<div class="banner">${t("Modo demostración: tu perfil se publica al momento en este navegador, sin pago.")}</div>`;
+  const h=hoyISO(),al=m.pagadoHasta&&m.pagadoHasta>=h;
+  if(m.estado==="pausado")return `<div class="banner warn">${t("Tu perfil está pausado y no aparece en el mapa. Escríbenos si crees que es un error.")}</div>`;
+  if(m.estado==="aprobado"&&al)return `<div class="banner ok">✓ ${esc(t("Tu perfil está publicado hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
+  if(m.estado==="aprobado")return `<div class="banner warn">${t("Tu suscripción no está al día, así que tu perfil no aparece en el mapa. Paga la mensualidad para volver a aparecer.")}</div>`;
+  return `<div class="banner">${t("Recibimos tu perfil. Se publica cuando lo revisemos y se confirme el primer pago.")}</div>`;
+}
+function payBox(){
+  if(API.demo)return "";
+  return `<div class="paybox"><h3>${t("Suscripción mensual")}</h3>
+    ${TRCFG.precio?`<div class="pprice">${esc(TRCFG.precio)}</div>`:""}
+    ${TRCFG.pagoUrl?`<a class="btn primary big" href="${esc(TRCFG.pagoUrl)}" target="_blank" rel="noopener">${t("Pagar suscripción")}</a>
+      <p class="note" style="margin:0">${t("Paga con el mismo email que pusiste en tu perfil para que podamos activarlo. Puedes cancelar cuando quieras.")}</p>`
+      :`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`}
+  </div>`;
+}
+function renderTrainer(){
+  setHash("#entrenador");
+  const m=S.mine;
+  if(m===undefined){panel.innerHTML=`<div class="view"><button class="back" type="button" id="back">← ${t("Volver")}</button><p class="muted">${t("Cargando…")}</p></div>`;$("#back").addEventListener("click",backToList);return}
+  const v=m||{};
+  const ph=trPhoto?trPhoto.url:(v.foto?API.photoUrl(v.foto):"");
+  panel.innerHTML=`<form class="view" id="trForm" novalidate>
+    <button class="back" type="button" id="back">← ${t("Volver")}</button>
+    <div><div class="eyebrow">${t("Entrenadores")}</div><h2>${m?t("Tu perfil de entrenador"):t("Publica tu perfil de entrenador")}</h2></div>
+    ${S.trOk?`<div class="banner ok">✓ ${esc(S.trOk)}</div>`:""}
+    ${m?trStatus(m)+payBox():`<p class="note" style="margin:0">${t("Tu perfil aparece en la ficha de los parques donde das clases. La gente te escribe directo por WhatsApp o Instagram, sin comisiones.")}${TRCFG.precio?" "+esc(t("Cuesta {p}.",{p:TRCFG.precio})):""}</p>`}
+    <h3>${t("1. Sobre ti")}</h3>
+    <div class="trphoto"><button type="button" class="slot round" id="trPh" aria-label="${esc(t("Foto de perfil"))}">${ph?`<img src="${esc(ph)}" alt="">`:t("+ Foto")}</button>
+      <span class="note">${t("Una foto tuya, de frente y con buena luz.")}</span></div>
+    <input type="file" id="trFile" accept="image/*" hidden>
+    <label class="f" for="trNombre">${t("Nombre")}<input type="text" id="trNombre" maxlength="60" value="${esc(v.nombre||"")}" placeholder="${esc(t("Ej.: Camila Rojas"))}" required></label>
+    <label class="f" for="trBio">${t("Presentación")} <span class="hint">${t("Experiencia, certificaciones, horarios, a quién entrenas…")}</span><textarea id="trBio" maxlength="500">${esc(v.bio||"")}</textarea></label>
+    <fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:600;font-size:14px;margin-bottom:6px">${t("Especialidades")}</legend>
+      <div class="checkgrid">${ESPEC.map(([k,l])=>`<label><input type="checkbox" name="esp" value="${k}"${(v.especialidades||[]).includes(k)?" checked":""}>${esc(t(l))}</label>`).join("")}</div></fieldset>
+    <label class="f" for="trPrecio">${t("Precio de tus clases")} <span class="hint">${t("Opcional")}</span><input type="text" id="trPrecio" maxlength="60" value="${esc(v.precio||"")}" placeholder="${esc(t("Ej.: $8.000 la clase · 1ª gratis"))}"></label>
+    <h3>${t("2. Contacto")}</h3>
+    <label class="f" for="trWa">WhatsApp <span class="hint">${t("Con código de país, ej. 56912345678")}</span><input type="tel" id="trWa" maxlength="20" inputmode="tel" value="${esc(v.whatsapp||"")}"></label>
+    <label class="f" for="trIg">Instagram <span class="hint">${t("Tu usuario, sin @")}</span><input type="text" id="trIg" maxlength="40" autocapitalize="off" value="${esc(v.instagram||"")}"></label>
+    <label class="f" for="trEmail">Email <span class="hint">${t("Privado: solo para el pago y para avisarte. No se publica.")}</span><input type="email" id="trEmail" maxlength="120" autocomplete="email" value="${esc(v.email||"")}" required></label>
+    <h3>${t("3. Parques donde das clases (hasta {n})",{n:MAX_TR_PARKS})}</h3>
+    <div id="trPicker"></div>
+    <div class="err" id="trErr" hidden></div>
+    <button class="btn primary" type="submit" id="trSave">${m?t("Guardar cambios"):t("Enviar perfil")}</button>
+    ${m?`<div class="row" id="trDelRow"><button class="btn danger ghost" type="button" id="trDel">${t("Borrar mi perfil")}</button></div>`:""}
+    ${!m&&!API.demo?`<p class="note" style="margin:0">${t("Tu perfil queda guardado en este dispositivo. Para editarlo después, vuelve desde el mismo teléfono o navegador.")}</p>`:""}
+  </form>`;
+  $("#back").addEventListener("click",backToList);
+  $("#trPh").addEventListener("click",()=>$("#trFile").click());
+  $("#trFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f||!/^image\//.test(f.type))return;
+    if(trPhoto)URL.revokeObjectURL(trPhoto.url);trPhoto={file:f,url:URL.createObjectURL(f)};$("#trPh").innerHTML=`<img src="${esc(trPhoto.url)}" alt="">`});
+  $("#trForm").addEventListener("submit",e=>{e.preventDefault();saveTrainer()});
+  const del=$("#trDel");
+  if(del)del.addEventListener("click",()=>{
+    const row=$("#trDelRow");row.innerHTML=`<span class="err" style="align-self:center">${t("¿Borrar tu perfil? Deja de aparecer en el mapa.")}</span><button class="btn danger" type="button" id="trDelOk">${t("Sí, borrar")}</button><button class="btn ghost" type="button" id="trDelNo">${t("Cancelar")}</button>`;
+    $("#trDelNo").addEventListener("click",renderTrainer);
+    $("#trDelOk").addEventListener("click",async()=>{try{await API.deleteTrainer(m);S.mine=null;S.trainers=S.trainers.filter(x=>x.id!==m.id);S.trOk="";saveCache();backToList()}catch(e){row.innerHTML=`<span class="err">${t("No se pudo borrar.")}</span>`}});
+  });
+  drawTrPicker();
+}
+function drawTrPicker(){
+  const box=$("#trPicker");if(!box)return;
+  const ref=S.myPos||(()=>{const c=map.getCenter();return{lat:c.lat,lng:c.lng}})();
+  const q=normal(S.trQ).trim();
+  const full=S.trParks.length>=MAX_TR_PARKS;
+  const res=full?[]:[...S.parks.entries()].filter(([id,p])=>p.estado!=="pendiente"&&!S.trParks.includes(id)&&(!q||normal([p.nombre,p.ciudad,p.pais].join(" ")).includes(q)))
+    .map(([id,p])=>({id,p,d:km(ref,p)})).sort((a,b)=>a.d-b.d).slice(0,6);
+  box.innerHTML=`<div class="chips" id="trSel">${S.trParks.length?S.trParks.map(id=>{const p=S.parks.get(id);return `<span class="chip on">${esc(p?p.nombre:id)} <button type="button" class="chipx" data-rm="${esc(id)}" aria-label="${esc(t("Quitar {p}",{p:p?p.nombre:""}))}">×</button></span>`}).join(""):`<span class="muted">${t("Aún no has elegido parques.")}</span>`}</div>
+    ${full?"":`<input type="search" id="trQ" placeholder="${esc(t("Busca el parque por nombre o ciudad"))}" value="${esc(S.trQ)}" aria-label="${esc(t("Buscar parques"))}">
+    <div class="list picks">${res.map(x=>`<button type="button" class="pick" data-add="${esc(x.id)}"><b>${esc(x.p.nombre)}</b> <span class="note">${esc([x.p.ciudad,x.p.pais].filter(Boolean).join(", "))} · ${fmtKm(x.d)}</span></button>`).join("")||`<p class="muted" style="margin:0">${t("Ningún parque coincide.")} ${t("Si tu parque no está en el mapa, añádelo primero.")}</p>`}</div>`}`;
+  box.querySelectorAll("[data-rm]").forEach(b=>b.addEventListener("click",()=>{S.trParks=S.trParks.filter(x=>x!==b.dataset.rm);drawTrPicker()}));
+  box.querySelectorAll("[data-add]").forEach(b=>b.addEventListener("click",()=>{if(S.trParks.length<MAX_TR_PARKS)S.trParks.push(b.dataset.add);S.trQ="";drawTrPicker()}));
+  const qi=$("#trQ");
+  if(qi)qi.addEventListener("input",()=>{S.trQ=qi.value;const pos=qi.selectionStart;drawTrPicker();const n=$("#trQ");if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}});
+}
+async function saveTrainer(){
+  const err=$("#trErr"),btn=$("#trSave"),label=btn.textContent;err.hidden=true;
+  const fail=m=>{err.hidden=false;err.textContent=m;btn.disabled=false;btn.textContent=label};
+  const d={nombre:$("#trNombre").value.trim(),bio:$("#trBio").value.trim(),precio:$("#trPrecio").value.trim(),
+    especialidades:[...document.querySelectorAll('input[name=esp]:checked')].map(i=>i.value),
+    whatsapp:$("#trWa").value.replace(/\D/g,""),
+    instagram:$("#trIg").value.trim().replace(/^https?:\/\/(www\.)?instagram\.com\//i,"").replace(/^@/,"").replace(/[/?#].*$/,""),
+    email:$("#trEmail").value.trim(),parques:S.trParks.slice()};
+  if(d.nombre.length<2)return fail(t("Escribe tu nombre."));
+  if(!d.whatsapp&&!d.instagram)return fail(t("Pon al menos un WhatsApp o un Instagram para que te puedan contactar."));
+  if(d.whatsapp&&(d.whatsapp.length<8||d.whatsapp.length>15))return fail(t("El WhatsApp debe llevar el código de país, por ejemplo 56912345678."));
+  if(d.instagram&&!/^[A-Za-z0-9._]{1,30}$/.test(d.instagram))return fail(t("El usuario de Instagram no es válido."));
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email))return fail(t("Escribe un email válido."));
+  if(!d.parques.length)return fail(t("Elige al menos un parque."));
+  if(!API.demo&&navigator.onLine===false)return fail(t("Estás sin conexión. Inténtalo cuando vuelvas a tener internet."));
+  btn.disabled=true;btn.textContent=t("Guardando…");
+  let blob=null;
+  if(trPhoto){try{blob=await compress(trPhoto.file,800)}catch(e){return fail(t("La foto no se puede leer. Usa JPG o PNG."))}}
+  try{
+    const was=S.mine;
+    S.mine=await API.saveTrainer(d,blob,was);
+    if(trPhoto){URL.revokeObjectURL(trPhoto.url);trPhoto=null}
+    try{S.trainers=await API.loadTrainers()}catch(e){}
+    S.trOk=was?t("Cambios guardados."):API.demo?t("Listo, tu perfil ya aparece en los parques que elegiste."):t("Listo, recibimos tu perfil. Ahora paga la suscripción para publicarlo.");
+    saveCache();renderTrainer();panel.scrollTop=0;
+  }catch(e){
+    const c=e&&e.code,m=String(e&&e.message||"");
+    fail(c==="photo"?t("No se pudo subir la foto. Revisa la conexión e inténtalo de nuevo.")
+      :c==="auth"?t("No se pudo iniciar la sesión anónima. Inténtalo de nuevo en un momento.")
+      :c==="quota"?t("El almacenamiento de este navegador está lleno (modo demostración). Prueba con menos fotos.")
+      :/entrenadores/.test(m)&&/exist|schema cache/i.test(m)?t("La sección de entrenadores aún no está activada en la base de datos."):t("No se pudo guardar tu perfil. Inténtalo de nuevo."));
+  }
+}
+function adminTrainers(){
+  const h=hoyISO(),ord={pendiente:0,aprobado:1,pausado:2};
+  const list=S.allTr.slice().sort((a,b)=>ord[a.estado]-ord[b.estado]||String(a.pagadoHasta||"").localeCompare(String(b.pagadoHasta||"")));
+  const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Vencido el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
+  return `<h3>${t("Entrenadores")} (${list.length})</h3>
+    <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")}</p>
+    ${list.length?`<div class="list">${list.map(x=>`<div class="modrow">
+      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x))}</span><br>
+      <span class="note">${esc(x.email)}${x.whatsapp?" · +"+esc(x.whatsapp):""}${x.instagram?" · @"+esc(x.instagram):""}</span><br>
+      <span class="note">${esc(x.parques.map(id=>S.parks.get(id)?.nombre).filter(Boolean).join(", ")||t("Sin parques"))}</span>
+      ${x.bio?`<p class="note" style="margin:4px 0 0;white-space:pre-line">${esc(x.bio)}</p>`:""}</div>
+      <div class="row"><button class="btn primary" type="button" data-trmes="${esc(x.id)}">${t("+1 mes")}</button>
+      ${x.estado!=="pausado"?`<button class="btn" type="button" data-trpausa="${esc(x.id)}">${t("Pausar")}</button>`:""}
+      <button class="btn danger ghost" type="button" data-trdel="${esc(x.id)}">${t("Borrar")}</button></div></div>`).join("")}</div>`:`<p class="muted">${t("Todavía no hay entrenadores.")}</p>`}`;
+}
+function bindAdminTrainers(){
+  const upd=async(b,id,patch)=>{try{const n=await API.adminTrainer(id,patch);S.allTr=S.allTr.map(x=>x.id===id?n:x);try{S.trainers=await API.loadTrainers()}catch(e){}saveCache();render()}catch(e){flash(b,t("No se pudo guardar"))}};
+  panel.querySelectorAll("[data-trmes]").forEach(b=>b.addEventListener("click",()=>{const x=S.allTr.find(y=>y.id===b.dataset.trmes);if(x)upd(b,x.id,{estado:"aprobado",pagadoHasta:sumarMes(x.pagadoHasta)})}));
+  panel.querySelectorAll("[data-trpausa]").forEach(b=>b.addEventListener("click",()=>upd(b,b.dataset.trpausa,{estado:"pausado"})));
+  panel.querySelectorAll("[data-trdel]").forEach(b=>b.addEventListener("click",async()=>{
+    if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}
+    const x=S.allTr.find(y=>y.id===b.dataset.trdel);
+    try{await API.deleteTrainer(x);S.allTr=S.allTr.filter(y=>y.id!==x.id);S.trainers=S.trainers.filter(y=>y.id!==x.id);saveCache();render()}catch(e){flash(b,t("No se pudo borrar"))}
+  }));
+}
+
+/* =====================================================================
    Moderación (solo cuentas de administración)
    ===================================================================== */
 function openAdmin(){S.view="admin";S.sel=null;clearDraft();render();panel.scrollTop=0}
@@ -591,6 +807,7 @@ function renderAdmin(){
     <h3>${t("Avisos abiertos")} (${reps.length})</h3>
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
+    ${adminTrainers()}
     <button class="btn ghost" type="button" id="logout">${t("Cerrar sesión de administración")}</button>
   </div>`;
   $("#back").addEventListener("click",backToList);
@@ -602,7 +819,8 @@ function renderAdmin(){
     if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}
     try{await API.deletePark(id,p);S.parks.delete(id);render()}catch(e){flash(b,t("No se pudo borrar"))}
   }));
-  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";await load()});
+  bindAdminTrainers();
+  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];await load()});
 }
 async function afterLogin(){await load();if(API.admin)openAdmin();else render()}
 
@@ -774,7 +992,7 @@ window.addEventListener("appinstalled",()=>{$("#installBtn").hidden=true});
 window.addEventListener("online",()=>{if(S.offline)load()});
 function saveCache(){
   if(API.demo)return;
-  try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),parks:[...S.parks.entries()].filter(([,p])=>p.estado!=="pendiente"),ratings:S.ratings,reports:S.reports}))}catch(e){}
+  try{localStorage.setItem(CACHE_KEY,JSON.stringify({t:Date.now(),parks:[...S.parks.entries()].filter(([,p])=>p.estado!=="pendiente"),ratings:S.ratings,reports:S.reports,trainers:S.trainers}))}catch(e){}
 }
 function readCache(){try{const c=JSON.parse(localStorage.getItem(CACHE_KEY));if(c&&c.parks)return c}catch(e){}return null}
 
@@ -786,11 +1004,12 @@ async function load(){
   S.error=null;render();
   try{
     await API.init();
-    const [parks,ratings,reports]=await Promise.all([API.loadParks(),API.loadRatings(),API.loadReports().catch(()=>[])]);
-    S.parks=parks;S.ratings=ratings;S.reports=reports;S.loaded=true;S.offline=false;saveCache();
+    const [parks,ratings,reports,trainers,allTr]=await Promise.all([API.loadParks(),API.loadRatings(),API.loadReports().catch(()=>[]),
+      API.loadTrainers().catch(()=>[]),API.admin?API.allTrainers().catch(()=>[]):[]]);
+    S.parks=parks;S.ratings=ratings;S.reports=reports;S.trainers=trainers;S.allTr=allTr;S.loaded=true;S.offline=false;saveCache();
   }catch(e){
     const c=readCache();
-    if(c){S.parks=new Map(c.parks);S.ratings=c.ratings||[];S.reports=c.reports||[];S.loaded=true;S.offline=true}
+    if(c){S.parks=new Map(c.parks);S.ratings=c.ratings||[];S.reports=c.reports||[];S.trainers=c.trainers||[];S.loaded=true;S.offline=true}
     else S.error=t("Revisa tu conexión e inténtalo de nuevo.");
   }
   if(firstLoad&&S.loaded){
@@ -801,13 +1020,14 @@ async function load(){
       if(S.parks.size===1)map.jumpTo({center:b.getCenter(),zoom:14});else map.fitBounds(b,{padding:40,maxZoom:14,duration:0});
     }
   }
-  if(S.view!=="nuevo")render();else{$("#count").textContent=nParks(S.parks.size);syncMap()}
+  if(S.view!=="nuevo"&&S.view!=="entrenador")render();else{$("#count").textContent=nParks(S.parks.size);syncMap()}
 }
 function routeFromHash(){
   const h=location.hash||"";
   const m=h.match(/^#p-([A-Za-z0-9-]+)$/);
   if(m&&S.parks.has(m[1])){openPark(m[1]);return true}
   if(h==="#admin"){openAdmin();return true}
+  if(h==="#entrenador"){openTrainer();return true}
   return false;
 }
 window.addEventListener("hashchange",()=>{if(S.loaded)routeFromHash()});
