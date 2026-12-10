@@ -23,7 +23,7 @@ create table if not exists public.parques (
   equipamiento text[] not null default '{}' check (cardinality(equipamiento) <= 20),
   extras       text[] not null default '{}' check (cardinality(extras) <= 10),
   descripcion  text not null default '' check (char_length(descripcion) <= 600),
-  fotos        text[] not null default '{}' check (cardinality(fotos) <= 3),
+  fotos        text[] not null default '{}' check (cardinality(fotos) <= 5),
   creado       timestamptz not null default now(),
   creado_por   uuid not null default auth.uid() references auth.users(id) on delete cascade
 );
