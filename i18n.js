@@ -322,7 +322,19 @@ const DICT={en:{
 "Vencido el {d}": "Expired on {d}",
 "¿Borrar tu perfil? Deja de aparecer en el mapa.": "Delete your profile? It will no longer show on the map.",
 "¿Das clases aquí? Publica tu perfil": "Do you coach here? Publish your profile",
-"¿Eres entrenador?": "Are you a coach?"
+"¿Eres entrenador?": "Are you a coach?",
+"Agrega un parque nuevo y te regalamos 3 meses.": "Add a new park and get 3 months free.",
+"Tienes 3 meses de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.": "You got 3 free months for adding a park. Your profile goes live once we review it, until {d}.",
+"3 meses gratis": "3 months free",
+"Ya tienes un parque aprobado: al enviar tu perfil se suman 3 meses gratis.": "You already have an approved park: submit your profile and get 3 months free.",
+"Ya agregaste un parque desde este dispositivo: cuando lo aprobemos, se suman 3 meses gratis a tu perfil.": "You already added a park from this device: once we approve it, 3 free months are added to your profile.",
+"Agrega al mapa un parque que todavía no esté (desde este mismo teléfono o navegador). Cuando lo aprobemos, se suman 3 meses gratis a tu perfil.": "Add a park that isn't on the map yet (from this same phone or browser). Once we approve it, 3 free months are added to your profile.",
+"Agregar un parque": "Add a park",
+"Regalo 3 meses": "3-month gift",
+"pagado hasta el {d}": "paid until {d}",
+"Quien agrega un parque recibe 3 meses gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.": "Coaches who add a park get 3 free months automatically when you approve the park; you still need to approve their profile.",
+"Inactivo: venció el {d}": "Inactive: expired on {d}",
+"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Your profile is inactive: the subscription expired on {d}, so it doesn't show on the map. Your details are still saved; pay the monthly fee and you'll show up again right away."
 },pt:{
 "{n} parque": "{n} parque",
 "{n} parques": "{n} parques",
@@ -645,7 +657,19 @@ const DICT={en:{
 "Vencido el {d}": "Venceu em {d}",
 "¿Borrar tu perfil? Deja de aparecer en el mapa.": "Apagar seu perfil? Ele deixa de aparecer no mapa.",
 "¿Das clases aquí? Publica tu perfil": "Dá aulas aqui? Publique seu perfil",
-"¿Eres entrenador?": "Você é treinador?"
+"¿Eres entrenador?": "Você é treinador?",
+"Agrega un parque nuevo y te regalamos 3 meses.": "Adicione um parque novo e ganhe 3 meses grátis.",
+"Tienes 3 meses de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.": "Você ganhou 3 meses grátis por adicionar um parque. Seu perfil é publicado quando o revisarmos, até {d}.",
+"3 meses gratis": "3 meses grátis",
+"Ya tienes un parque aprobado: al enviar tu perfil se suman 3 meses gratis.": "Você já tem um parque aprovado: ao enviar seu perfil, ganha 3 meses grátis.",
+"Ya agregaste un parque desde este dispositivo: cuando lo aprobemos, se suman 3 meses gratis a tu perfil.": "Você já adicionou um parque deste dispositivo: quando o aprovarmos, 3 meses grátis são somados ao seu perfil.",
+"Agrega al mapa un parque que todavía no esté (desde este mismo teléfono o navegador). Cuando lo aprobemos, se suman 3 meses gratis a tu perfil.": "Adicione ao mapa um parque que ainda não esteja nele (deste mesmo celular ou navegador). Quando o aprovarmos, 3 meses grátis são somados ao seu perfil.",
+"Agregar un parque": "Adicionar um parque",
+"Regalo 3 meses": "Presente de 3 meses",
+"pagado hasta el {d}": "pago até {d}",
+"Quien agrega un parque recibe 3 meses gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.": "Quem adiciona um parque ganha 3 meses grátis automaticamente quando você aprova o parque; você ainda precisa aprovar o perfil.",
+"Inactivo: venció el {d}": "Inativo: venceu em {d}",
+"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Seu perfil está inativo: a assinatura venceu em {d}, então ele não aparece no mapa. Seus dados continuam salvos; pague a mensalidade e você volta a aparecer na hora."
 }};
 const LANGS=["es","en","pt"];
 function detect(){

@@ -52,10 +52,12 @@ Los entrenadores publican su perfil (foto, presentación, especialidades, precio
 1. **Activar en la base de datos**: SQL Editor → New query → pega [`supabase/entrenadores.sql`](supabase/entrenadores.sql) → Run.
 2. **Precio y enlace de pago** en `config.js`:
    ```js
-   entrenadores: { precio: "$5.000 al mes", pagoUrl: "https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..." }
+   entrenadores: { precio: "$5.000 CLP al mes", pagoUrl: "https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..." }
    ```
    El enlace puede ser un plan de suscripción de Mercado Pago, Flow o cualquier otro. Si lo dejas vacío, la web les dice que les escribirás por email.
 3. **Activar a quien paga**: en `#admin` → Entrenadores, busca su email (es privado, solo lo ves tú) y pulsa **+1 mes**. El perfil sale en el mapa hasta esa fecha y se oculta solo cuando vence. También puedes **Pausar** o **Borrar**.
+
+**Regalo de 3 meses**: si un entrenador agrega un parque nuevo (desde el mismo teléfono o navegador de su perfil), al aprobar tú ese parque se le suman 3 meses gratis, una sola vez. También vale si el parque ya estaba aprobado y crea su perfil después. Igual tienes que pulsar **Aprobar** en su perfil para que salga en el mapa.
 
 El perfil queda ligado a la cuenta anónima del navegador donde se creó: para editarlo hay que volver desde el mismo teléfono o navegador (o lo editas tú en Supabase → Table Editor → `entrenadores`).
 

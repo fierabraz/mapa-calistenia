@@ -8,7 +8,7 @@ window.CONFIG = {
   // Entrenadores: lo que cuesta aparecer en el mapa y el enlace de pago (p. ej. un plan de suscripción de Mercado Pago).
   // Si pagoUrl está vacío, la web les dice que les escribirás por email para coordinar el pago.
   entrenadores: {
-    precio: "",
+    precio: "$5.000 CLP al mes",
     pagoUrl: ""
   }
 };
