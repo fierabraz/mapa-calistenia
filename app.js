@@ -522,7 +522,7 @@ function renderAdmin(){
     $("#loginForm").addEventListener("submit",async e=>{
       e.preventDefault();const msg=$("#loginMsg");msg.textContent=t("Comprobando…");
       try{await API.adminLogin($("#email").value.trim(),$("#pass").value);await afterLogin()}
-      catch(err){msg.textContent=t("Email o contraseña incorrectos.")}
+      catch(err){const m=String(err&&err.message||"");msg.textContent=/invalid login|credentials/i.test(m)?t("Email o contraseña incorrectos."):/not confirmed/i.test(m)?t("El email no está confirmado."):t("No se pudo entrar.")+" ("+m+")"}
     });
     return;
   }
