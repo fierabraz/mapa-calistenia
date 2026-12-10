@@ -7,7 +7,10 @@ const LABEL=Object.fromEntries(EQUIP.concat(EXTRAS));
 const lbl=k=>LABEL[k]?t(LABEL[k]):k;
 const TIPOS={comentario:"Comentario",danado:"Está dañado",cerrado:"Está cerrado"};
 const MAX_PHOTOS=3;
-const MAP_STYLE="https://tiles.openfreemap.org/styles/liberty";
+// Mapa limpio (positron) de día y oscuro de noche, según el celular. Si un estilo no responde, se usa liberty.
+const MAP_STYLES={light:"https://tiles.openfreemap.org/styles/positron",dark:"https://tiles.openfreemap.org/styles/dark",fallback:"https://tiles.openfreemap.org/styles/liberty"};
+const darkMQ=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):{matches:false,addEventListener(){}};
+const PISTA={lime:"#c6f135",black:"#0e0f0c",white:"#ffffff",gray:"#5c6256",pend:"#a4a99a"};
 const CACHE_KEY="mapa-calistenia-cache";
 
 const $=s=>document.querySelector(s);
@@ -16,6 +19,24 @@ const panel=$("#panel");
 const uuid=()=>crypto.randomUUID?crypto.randomUUID():"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)});
 const fmtDate=d=>new Date(d).toLocaleDateString(lang,{day:"numeric",month:"long",year:"numeric"});
 const nParks=n=>t(n===1?"{n} parque":"{n} parques",{n});
+
+/* Íconos de equipamiento (los mismos trazos se usan en la ficha y en los marcadores del mapa) */
+const ICONS={
+  barras:["M4 5h16M6 5v15M18 5v15"],
+  paralelas:["M3 9h8M13 9h8M5 9v11M9 9v11M15 9v11M19 9v11"],
+  anillas:["M8 3v7M16 3v7","M11.5 14a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0z","M19.5 14a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0z"],
+  banco:["M3 10h18v3H3zM6 13v6M18 13v6"],
+  escalera:["M7 3v18M17 3v18M7 7h10M7 12h10M7 17h10"],
+  suelo:["M3 17h18M5 13h14"],
+  pin:["M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z","M14.5 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"],
+  nav:["M3 11l18-8-8 18-2-8z"],
+  share:["M4 12v7h16v-7M12 3v12M7 8l5-5 5 5"],
+  locate:["M12 2v3M12 19v3M2 12h3M19 12h3","M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0z"]
+};
+const EQ_ICON={"barra-alta":"barras","muscle-up":"barras","barras-bajas":"barras","pasamanos":"escalera","espalderas":"escalera","paralelas":"paralelas","fondos":"paralelas","anillas":"anillas","banco":"banco","caucho":"suelo"};
+const svgI=(k,sz=18)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k].map(d=>`<path d="${d}"/>`).join("")}</svg>`;
+// Ícono principal de un parque para su marcador.
+function parkKind(eq){eq=eq||[];for(const k of ["barra-alta","muscle-up","paralelas","fondos","anillas","barras-bajas","pasamanos","espalderas","banco"])if(eq.includes(k))return EQ_ICON[k];return "barras"}
 
 /* =====================================================================
    Datos: Supabase (público) o modo demostración (solo este navegador)
@@ -162,7 +183,7 @@ const S={parks:new Map(),ratings:[],reports:[],comments:{},loaded:false,offline:
 /* =====================================================================
    Mapa (MapLibre + teselas OpenStreetMap de OpenFreeMap)
    ===================================================================== */
-const map=new maplibregl.Map({container:"map",style:MAP_STYLE,center:[0,20],zoom:1.5,attributionControl:{compact:true},maxPitch:0,dragRotate:false,
+const map=new maplibregl.Map({container:"map",style:{version:8,sources:{},layers:[{id:"bg",type:"background",paint:{"background-color":darkMQ.matches?"#0e0f0c":"#f2f3ee"}}]},center:[0,20],zoom:1.5,attributionControl:{compact:true},maxPitch:0,dragRotate:false,
   locale:{"NavigationControl.ZoomIn":t("Acercar"),"NavigationControl.ZoomOut":t("Alejar"),"GeolocateControl.FindMyLocation":t("Mi ubicación"),"GeolocateControl.LocationNotAvailable":t("Ubicación no disponible")}});
 map.touchZoomRotate.disableRotation();
 map.addControl(new maplibregl.NavigationControl({showCompass:false}),"top-right");
@@ -183,21 +204,53 @@ function localizeLabels(){
   }
 }
 function parksGeoJSON(){
-  return{type:"FeatureCollection",features:[...S.parks.entries()].map(([id,p])=>({type:"Feature",geometry:{type:"Point",coordinates:[p.lng,p.lat]},properties:{id,nombre:p.nombre,pend:p.estado==="pendiente"?1:0}}))};
+  const rated=new Set(S.ratings.map(r=>r.parque));
+  return{type:"FeatureCollection",features:[...S.parks.entries()].map(([id,p])=>({type:"Feature",geometry:{type:"Point",coordinates:[p.lng,p.lat]},properties:{id,nombre:p.nombre,pend:p.estado==="pendiente"?1:0,icon:"mk-"+parkKind(p.equipamiento)+"-"+(p.estado==="pendiente"?"pend":rated.has(id)?"top":"new")}}))};
 }
-map.on("load",()=>{
-  localizeLabels();
+/* Marcadores "Pista": cuadrado lima con el ícono del equipamiento (blanco si aún no tiene valoraciones, gris si está pendiente) */
+function markerImage(kind,variant){
+  const r=2,W=40,H=46,c=document.createElement("canvas");c.width=W*r;c.height=H*r;const g=c.getContext("2d");g.scale(r,r);
+  const bg=variant==="top"?PISTA.lime:variant==="pend"?PISTA.pend:PISTA.white,fg=variant==="new"?PISTA.gray:PISTA.black;
+  g.fillStyle=PISTA.black;g.beginPath();g.moveTo(14,36);g.lineTo(20,44);g.lineTo(26,36);g.fill();
+  g.shadowColor="rgba(0,0,0,.3)";g.shadowBlur=5;g.shadowOffsetY=2;
+  g.fillStyle=bg;g.strokeStyle=PISTA.black;g.lineWidth=2;g.beginPath();g.roundRect?g.roundRect(3,2,34,34,10):g.rect(3,2,34,34);g.fill();g.shadowColor="transparent";g.stroke();
+  g.save();g.translate(9,8);g.scale(.92,.92);g.strokeStyle=fg;g.lineWidth=2.3;g.lineCap="round";g.lineJoin="round";
+  for(const d of ICONS[kind])g.stroke(new Path2D(d));g.restore();
+  return {width:W*r,height:H*r,data:new Uint8Array(g.getImageData(0,0,W*r,H*r).data.buffer)};
+}
+function addMarkerImages(){
+  for(const k of ["barras","paralelas","anillas","banco","escalera"])for(const v of ["top","new","pend"]){
+    const id="mk-"+k+"-"+v;if(!map.hasImage(id))map.addImage(id,markerImage(k,v),{pixelRatio:2});
+  }
+}
+function addParkLayers(){
+  const st=map.getStyle();if(!st||!st.glyphs)return; // el fondo provisional aún no es el mapa real
+  addMarkerImages();
+  if(map.getSource("parques"))return;
   map.addSource("parques",{type:"geojson",data:parksGeoJSON(),cluster:true,clusterMaxZoom:13,clusterRadius:45});
   map.addLayer({id:"clusters",type:"circle",source:"parques",filter:["has","point_count"],
-    paint:{"circle-color":"#f2b705","circle-stroke-color":"#1d2329","circle-stroke-width":2,"circle-radius":["step",["get","point_count"],16,10,21,50,27]}});
+    paint:{"circle-color":PISTA.black,"circle-stroke-color":PISTA.lime,"circle-stroke-width":3,"circle-radius":["step",["get","point_count"],17,10,22,50,28]}});
   map.addLayer({id:"cluster-count",type:"symbol",source:"parques",filter:["has","point_count"],
-    layout:{"text-field":["get","point_count_abbreviated"],"text-font":["Noto Sans Bold"],"text-size":13},paint:{"text-color":"#1d2329"}});
-  map.addLayer({id:"parques-pt",type:"circle",source:"parques",filter:["!",["has","point_count"]],
-    paint:{"circle-color":["case",["==",["get","pend"],1],"#9aa6ae","#f2b705"],"circle-radius":9,"circle-stroke-color":"#1d2329","circle-stroke-width":2.5}});
-  map.addLayer({id:"parques-sel",type:"circle",source:"parques",filter:["==",["get","id"],""],
-    paint:{"circle-color":"#2f5d7c","circle-radius":12,"circle-stroke-color":"#ffffff","circle-stroke-width":3}});
+    layout:{"text-field":["get","point_count_abbreviated"],"text-font":["Noto Sans Bold"],"text-size":14,"text-allow-overlap":true},paint:{"text-color":PISTA.lime}});
+  map.addLayer({id:"parques-pt",type:"symbol",source:"parques",filter:["!",["has","point_count"]],
+    layout:{"icon-image":["get","icon"],"icon-anchor":"bottom","icon-allow-overlap":true,"icon-ignore-placement":true}});
+  map.addLayer({id:"parques-sel",type:"symbol",source:"parques",filter:["==",["get","id"],""],
+    layout:{"icon-image":["get","icon"],"icon-anchor":"bottom","icon-size":1.35,"icon-allow-overlap":true,"icon-ignore-placement":true}});
   mapReady=true;syncMap();
-});
+}
+map.on("style.load",()=>{localizeLabels();addParkLayers()});
+map.on("styleimagemissing",e=>{const m=/^mk-(\w+)-(\w+)$/.exec(e.id);if(m&&ICONS[m[1]]&&!map.hasImage(e.id))map.addImage(e.id,markerImage(m[1],m[2]),{pixelRatio:2})});
+// Elige el estilo del mapa (claro u oscuro); comprueba que responde antes de usarlo.
+const styleOk={};
+async function pickStyle(){
+  const want=darkMQ.matches?MAP_STYLES.dark:MAP_STYLES.light;
+  if(styleOk[want]===undefined){try{const r=await fetch(want,{cache:"force-cache"});styleOk[want]=r.ok}catch(e){styleOk[want]=false}}
+  return styleOk[want]?want:MAP_STYLES.fallback;
+}
+let curStyle="";
+async function applyStyle(){const u=await pickStyle();if(u===curStyle)return;curStyle=u;mapReady=false;map.setStyle(u)}
+applyStyle();
+darkMQ.addEventListener&&darkMQ.addEventListener("change",applyStyle);
 const hoverPop=new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12});
 map.on("mouseenter","parques-pt",e=>{map.getCanvas().style.cursor="pointer";const f=e.features[0];hoverPop.setLngLat(f.geometry.coordinates).setText(f.properties.nombre).addTo(map)});
 map.on("mouseleave","parques-pt",()=>{map.getCanvas().style.cursor="";hoverPop.remove()});
@@ -317,7 +370,7 @@ function renderList(){
       <span class="item-meta">${x.r.n?`<span class="stars">${starStr(x.r.avg)}</span><span>${fmtAvg(x.r.avg)} (${x.r.n})</span>`:`<span>${t("Sin valoraciones")}</span>`}<span>${t("{n} elementos",{n:(x.p.equipamiento||[]).length})}</span></span></span></button>`}).join("")}</div>`;
   panel.innerHTML=`<div class="view">
     ${demoBanner()}${offlineBanner()}
-    <div class="search"><input type="search" id="q" placeholder="${esc(t("Buscar parque, ciudad o país"))}" value="${esc(S.q)}" aria-label="${esc(t("Buscar parques"))}" enterkeyhint="search"><button class="btn" type="button" id="near">📍 ${t("Cerca de mí")}</button></div>
+    <div class="search"><input type="search" id="q" placeholder="${esc(t("Buscar parque, ciudad o país"))}" value="${esc(S.q)}" aria-label="${esc(t("Buscar parques"))}" enterkeyhint="search"><button class="btn" type="button" id="near">${svgI("locate",16)} ${t("Cerca de mí")}</button></div>
     <div class="note" id="geoNote"${S.geoMsg?"":" hidden"}>${esc(S.geoMsg)}</div>
     <details class="filters" id="filters"${nf||S.filtersOpen?" open":""}><summary>${t("Filtros")}${nf?` (${nf})`:""}</summary>
       <div class="fgroup"><span class="flabel">${t("Valoración mínima")}</span>
@@ -370,10 +423,11 @@ async function goToPlace(text){
 function openPark(id){
   if(!S.parks.has(id))return;
   S.view="detalle";S.sel=id;S.tab="info";clearDraft();const p=S.parks.get(id);
-  map.flyTo({center:[p.lng,p.lat],zoom:Math.max(map.getZoom(),15)});
+  setSheet("full");
+  map.flyTo({center:[p.lng,p.lat],zoom:Math.max(map.getZoom(),15),padding:mapPad()});
   render();panel.scrollTop=0;loadComments(id);
 }
-function backToList(){S.view="lista";S.sel=null;clearDraft();render()}
+function backToList(){S.view="lista";S.sel=null;clearDraft();setSheet("mid");render()}
 async function loadComments(id){
   try{S.comments[id]=await API.loadComments(id)}catch(e){S.comments[id]=S.comments[id]||[]}
   if(S.view==="detalle"&&S.sel===id)renderDetail();
@@ -415,13 +469,12 @@ function renderDetail(){
     tabBody=`
     <div><h3>${t("Tu valoración")}</h3><div class="rate" id="rate" role="group" aria-label="${esc(t("Valora de 1 a 5"))}">${[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}" class="${n<=r.mine?"on":""}" aria-label="${esc(t("{n} de 5",{n}))}">★</button>`).join("")}</div><div class="note" id="rmsg"></div></div>
     ${p.descripcion?`<p style="margin:0;white-space:pre-line">${esc(p.descripcion)}</p>`:""}
-    <div><h3>${t("Equipamiento")}</h3><div class="chips" style="margin-top:6px">${(p.equipamiento||[]).map(k=>`<span class="chip static">${esc(lbl(k))}</span>`).join("")||`<span class="muted">${t("Sin indicar")}</span>`}</div></div>
+    <div><h3>${t("Equipamiento")}</h3>${(p.equipamiento||[]).length?`<div class="eqgrid">${p.equipamiento.map(k=>`<span class="eq">${EQ_ICON[k]?svgI(EQ_ICON[k],22):""}${esc(lbl(k))}</span>`).join("")}</div>`:`<div class="muted" style="margin-top:6px">${t("Sin indicar")}</div>`}</div>
     ${(p.extras||[]).length?`<div><h3>${t("Servicios")}</h3><div class="chips" style="margin-top:6px">${p.extras.map(k=>`<span class="chip static">${esc(lbl(k))}</span>`).join("")}</div></div>`:""}
     <dl class="kv"><dt>${t("Coordenadas")}</dt><dd class="mono">${ll}</dd>
       ${dist?`<dt>${t("Distancia")}</dt><dd>${esc(t("{d} de ti",{d:dist}))}</dd>`:""}
       ${p.creado?`<dt>${t("Añadido")}</dt><dd>${fmtDate(p.creado)}</dd>`:""}</dl>
     <div class="row">
-      <a class="btn primary" href="${dir}" target="_blank" rel="noopener">${t("Cómo llegar")}</a>
       <a class="btn" href="${gm}" target="_blank" rel="noopener">Google Maps</a>
       <a class="btn" href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>
       <button class="btn" type="button" id="copyll">${t("Copiar coordenadas")}</button>
@@ -430,16 +483,17 @@ function renderDetail(){
   }
   panel.innerHTML=`<div class="view">
     <button class="back" type="button" id="back">← ${t("Todos los parques")}</button>
-    <div><div class="eyebrow">${esc([p.ciudad,p.pais].filter(Boolean).join(" · ")||t("Ubicación sin ciudad"))}</div><h2>${esc(p.nombre)}</h2></div>
     ${p.estado==="pendiente"?`<div class="banner">${API.admin?t("Este parque está pendiente de tu aprobación."):t("Pendiente de revisión: solo tú lo ves hasta que se apruebe.")}${API.admin?` <button class="btn primary" type="button" id="approve">${t("Aprobar")}</button>`:""}</div>`:""}
     ${alerts.length?`<div class="banner warn">⚠ ${alerts.some(a=>a.tipo==="cerrado")?t("Hay avisos de que el parque está cerrado."):t("Hay avisos de que algo está dañado.")} <a href="#" id="seeAlerts">${t("Ver avisos")}</a></div>`:""}
     ${fotos.length?`<div class="gallery" id="gal" tabindex="0" aria-label="${esc(t("Fotos del parque"))}">${fotos.map((f,i)=>`<img src="${esc(API.photoUrl(f))}" alt="${esc(t("Foto {n} de {p}",{n:i+1,p:p.nombre}))}" loading="lazy">`).join("")}</div>
       ${fotos.length>1?`<div class="galnav"><button class="btn ghost" type="button" id="gprev" aria-label="${esc(t("Foto anterior"))}">‹</button><span id="gidx">1 / ${fotos.length}</span><button class="btn ghost" type="button" id="gnext" aria-label="${esc(t("Foto siguiente"))}">›</button></div>`:""}`
-      :`<div class="gallery"><div class="ph">${t("Este parque aún no tiene fotos")}</div></div>`}
+      :`<div class="gallery nophoto"><div class="ph">${t("Este parque aún no tiene fotos")}</div></div>`}
+    <div class="ptitle"><h2>${esc(p.nombre)}</h2><div class="eyebrow">${svgI("pin",14)}${esc([p.ciudad,p.pais].filter(Boolean).join(", ")||t("Ubicación sin ciudad"))}${dist?" · "+esc(dist):""}</div></div>
     <div class="row" style="align-items:center;justify-content:space-between">
       <span>${r.n?`<span class="stars">${starStr(r.avg)}</span> <b>${fmtAvg(r.avg)}</b> <span class="muted">(${t(r.n===1?"{n} valoración":"{n} valoraciones",{n:r.n})})</span>`:`<span class="muted">${t("Sin valoraciones todavía")}</span>`}</span>
-      <button class="btn" type="button" id="share">🔗 ${t("Compartir")}</button>
+      <button class="btn" type="button" id="share">${svgI("share",16)} ${t("Compartir")}</button>
     </div>
+    <a class="btn primary big" href="${dir}" target="_blank" rel="noopener">${svgI("nav",18)} ${t("Cómo llegar")}</a>
     <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" class="tab" data-tab="${k}" aria-selected="${S.tab===k}">${esc(l)}</button>`).join("")}</div>
     ${tabBody}
   </div>`;
@@ -556,7 +610,7 @@ async function afterLogin(){await load();if(API.admin)openAdmin();else render()}
    Alta de parque
    ===================================================================== */
 let photoFiles=[];
-function startNew(){S.view="nuevo";S.sel=null;S.draft=null;photoFiles=[];clearDraft();render();panel.scrollTop=0}
+function startNew(){S.view="nuevo";S.sel=null;S.draft=null;photoFiles=[];clearDraft();setSheet("mid");render();panel.scrollTop=0}
 function renderNew(){
   setHash("");
   panel.innerHTML=`<form class="view" id="form" novalidate>
@@ -566,7 +620,7 @@ function renderNew(){
     ${S.offline?`<div class="banner">${t("Estás sin conexión. Podrás enviar el parque cuando vuelvas a tener internet.")}</div>`:""}
     <div class="loc-box">
       <h3>${t("1. Ubicación exacta")}</h3>
-      <button class="btn primary" type="button" id="geoBtn">📍 ${t("Usar mi ubicación actual")}</button>
+      <button class="btn primary" type="button" id="geoBtn">${svgI("locate",16)} ${t("Usar mi ubicación actual")}</button>
       <div class="note" id="geoMsg" hidden></div>
       <p class="note" style="margin:0">${t("O toca el sitio en el mapa (con zoom verás las calles) y arrastra el pin verde para afinar. También puedes pegar un enlace de Google Maps o unas coordenadas.")}</p>
       <div class="search"><input type="text" id="paste" placeholder="${esc(t("Enlace de Google Maps o coordenadas"))}" aria-label="${esc(t("Enlace o coordenadas"))}"><button class="btn" type="button" id="pasteBtn">${t("Usar")}</button></div>
@@ -609,7 +663,7 @@ function useMyLocation(){
   const fallback=t("Alternativa: toca el sitio en el mapa o pega unas coordenadas abajo.");
   if(!navigator.geolocation){show(t("Este navegador no permite compartir la ubicación.")+" "+fallback,true);return}
   btn.disabled=true;btn.textContent=t("Buscando tu ubicación…");
-  const done=()=>{btn.disabled=false;btn.textContent="📍 "+t("Usar mi ubicación actual")};
+  const done=()=>{btn.disabled=false;btn.innerHTML=svgI("locate",16)+" "+esc(t("Usar mi ubicación actual"))};
   navigator.geolocation.getCurrentPosition(pos=>{
     done();const c=pos.coords;S.myPos={lat:c.latitude,lng:c.longitude};setDraft(c.latitude,c.longitude,true);
     show(t("Ubicación encontrada (precisión aprox. {m} m). Arrastra el pin verde si hace falta afinar.",{m:Math.round(c.accuracy)}),false);
@@ -680,6 +734,26 @@ $("#map").setAttribute("aria-label",t("Mapa con parques de calistenia"));
 const ls=$("#lang");ls.value=lang;ls.setAttribute("aria-label",t("Idioma"));
 ls.addEventListener("change",()=>window.I18N.setLang(ls.value));
 $("#addBtn").addEventListener("click",startNew);
+
+/* Panel que sube desde abajo en el celular: tres alturas (bajo, medio, alto); se arrastra o se toca la barrita. */
+const mainEl=$("main"),sheet=$("#sheet"),grab=$("#grab");
+const mobileMQ=window.matchMedia?matchMedia("(max-width:760px)"):{matches:false,addEventListener(){}};
+const SHEET={low:.2,mid:.5,full:.85};
+let sheetState="mid";
+function setSheet(st){sheetState=st;mainEl.style.setProperty("--sheet-h",(SHEET[st]*100)+"%");grab.setAttribute("aria-expanded",String(st==="full"))}
+function mapPad(){return mobileMQ.matches?{bottom:Math.round(mainEl.clientHeight*SHEET[sheetState]),top:0,left:0,right:0}:{top:0,bottom:0,left:0,right:0}}
+grab.addEventListener("click",()=>{if(grab.dataset.dragged){delete grab.dataset.dragged;return}setSheet(sheetState==="full"?"low":sheetState==="low"?"mid":"full")});
+let drag=null;
+grab.addEventListener("pointerdown",e=>{if(!mobileMQ.matches)return;drag={y:e.clientY,h:sheet.getBoundingClientRect().height,moved:false};grab.setPointerCapture(e.pointerId)});
+grab.addEventListener("pointermove",e=>{if(!drag)return;const dy=drag.y-e.clientY;if(Math.abs(dy)>4)drag.moved=true;if(!drag.moved)return;
+  sheet.classList.add("dragging");mainEl.classList.add("dragging");const H=mainEl.clientHeight;const h=Math.max(H*.12,Math.min(H*.95,drag.h+dy));mainEl.style.setProperty("--sheet-h",h+"px")});
+grab.addEventListener("pointerup",()=>{if(!drag)return;sheet.classList.remove("dragging");mainEl.classList.remove("dragging");
+  if(drag.moved){grab.dataset.dragged="1";const f=sheet.getBoundingClientRect().height/mainEl.clientHeight;let best="mid",bd=9;for(const k in SHEET){const d=Math.abs(SHEET[k]-f);if(d<bd){bd=d;best=k}}setSheet(best)}
+  drag=null});
+grab.addEventListener("pointercancel",()=>{if(drag){sheet.classList.remove("dragging");mainEl.classList.remove("dragging");setSheet(sheetState);drag=null}});
+grab.addEventListener("keydown",e=>{if(e.key==="ArrowUp"){e.preventDefault();setSheet(sheetState==="low"?"mid":"full")}if(e.key==="ArrowDown"){e.preventDefault();setSheet(sheetState==="full"?"mid":"low")}});
+grab.setAttribute("aria-label",t("Subir o bajar el panel"));
+setSheet("mid");
 $("#adminBtn").addEventListener("click",openAdmin);
 
 /* =====================================================================

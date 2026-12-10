@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Mapa Calistenia · Parques de street workout de todo el mundo</title>
 <meta name="description" content="Mapa colaborativo de parques de calistenia y street workout: ubicación exacta, equipamiento, fotos y valoraciones.">
-<meta name="theme-color" content="#1d2329">
+<meta name="theme-color" content="#0e0f0c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,9 +13,9 @@
 <meta property="og:title" content="Mapa Calistenia">
 <meta property="og:description" content="Mapa colaborativo de parques de calistenia y street workout de todo el mundo.">
 <meta property="og:image" content="icons/icon-512.png">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 28'%3E%3Crect x='3' y='4' width='28' height='3' rx='1.5' fill='%23f2b705'/%3E%3Crect x='5' y='4' width='3' height='24' fill='%231d2329'/%3E%3Crect x='26' y='4' width='3' height='24' fill='%231d2329'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 27.6'%3E%3Cpath d='M12 1C6.5 1 2 5.4 2 10.8 2 18.4 12 26.6 12 26.6S22 18.4 22 10.8C22 5.4 17.5 1 12 1z' fill='%23c6f135' stroke='%230e0f0c' stroke-width='1.2'/%3E%3Crect x='6' y='7' width='12' height='2.2' rx='1.1' fill='%230e0f0c'/%3E%3Crect x='7.6' y='7' width='2' height='10' rx='1' fill='%230e0f0c'/%3E%3Crect x='14.4' y='7' width='2' height='10' rx='1' fill='%230e0f0c'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800;900&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -23,7 +23,7 @@
 <div class="app">
   <header class="top">
     <div class="brand">
-      <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true"><rect x="3" y="4" width="28" height="3" rx="1.5" fill="var(--accent)"/><rect x="5" y="4" width="3" height="24" fill="currentColor"/><rect x="26" y="4" width="3" height="24" fill="currentColor"/><rect x="11" y="16" width="12" height="2.5" rx="1.2" fill="currentColor"/></svg>
+      <svg class="logo" width="28" height="32" viewBox="0 0 24 27.6" aria-hidden="true"><path d="M12 1C6.5 1 2 5.4 2 10.8 2 18.4 12 26.6 12 26.6S22 18.4 22 10.8C22 5.4 17.5 1 12 1z" fill="var(--accent)"/><rect x="6" y="7" width="12" height="2.2" rx="1.1" fill="var(--black)"/><rect x="7.6" y="7" width="2" height="10" rx="1" fill="var(--black)"/><rect x="14.4" y="7" width="2" height="10" rx="1" fill="var(--black)"/></svg>
       <div><h1>Mapa Calistenia</h1><small id="tagline">Parques de street workout de todo el mundo</small></div>
     </div>
     <span class="count" id="count">Cargando…</span>
@@ -33,7 +33,7 @@
     <button class="btn primary" id="addBtn" type="button">+ Añadir parque</button>
   </header>
   <main>
-    <section id="panel" aria-live="polite"><div class="view"><p class="muted">Cargando parques…</p></div></section>
+    <section id="sheet"><button class="grab" id="grab" type="button" aria-label="Subir o bajar el panel"></button><div id="panel" aria-live="polite"><div class="view"><p class="muted">Cargando parques…</p></div></div></section>
     <div id="map" role="application" aria-label="Mapa con parques de calistenia"></div>
   </main>
 </div>
