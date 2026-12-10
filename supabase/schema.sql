@@ -1,6 +1,16 @@
 -- Mapa Calistenia: base de datos pública en Supabase.
 -- Cómo usarlo: Supabase → tu proyecto → SQL Editor → New query → pega todo este archivo → Run.
--- Además: Authentication → Sign In / Providers → activa "Allow anonymous sign-ins".
+-- Se puede ejecutar varias veces sin perder datos.
+
+-- ---------- Administración ----------
+create table if not exists public.admins (user_id uuid primary key references auth.users(id) on delete cascade);
+alter table public.admins enable row level security;  -- sin políticas: solo se lee a través de is_admin()
+
+create or replace function public.is_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+grant execute on function public.is_admin() to anon, authenticated;
 
 -- ---------- Parques ----------
 create table if not exists public.parques (
@@ -17,7 +27,22 @@ create table if not exists public.parques (
   creado       timestamptz not null default now(),
   creado_por   uuid not null default auth.uid() references auth.users(id) on delete cascade
 );
+alter table public.parques add column if not exists estado text not null default 'pendiente';
+alter table public.parques drop constraint if exists parques_estado_check;
+alter table public.parques add constraint parques_estado_check check (estado in ('pendiente','aprobado'));
 create index if not exists parques_creado_por_idx on public.parques (creado_por, creado);
+
+-- Los parques nuevos siempre entran como 'pendiente' (salvo si los crea un admin).
+create or replace function public.parques_antes_de_insertar() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then new.estado := 'pendiente'; end if;
+  new.creado_por := auth.uid();
+  new.creado := now();
+  return new;
+end $$;
+drop trigger if exists parques_antes_de_insertar on public.parques;
+create trigger parques_antes_de_insertar before insert on public.parques for each row execute function public.parques_antes_de_insertar();
 
 -- ---------- Valoraciones (una por persona y parque) ----------
 create table if not exists public.valoraciones (
@@ -28,46 +53,88 @@ create table if not exists public.valoraciones (
   primary key (parque, usuario)
 );
 
--- ---------- Límite anti-spam: máximo 20 parques por cuenta y día ----------
+-- ---------- Comentarios y avisos (dañado / cerrado) ----------
+create table if not exists public.comentarios (
+  id        uuid primary key default gen_random_uuid(),
+  parque    uuid not null references public.parques(id) on delete cascade,
+  usuario   uuid not null default auth.uid() references auth.users(id) on delete cascade,
+  tipo      text not null default 'comentario' check (tipo in ('comentario','danado','cerrado')),
+  texto     text not null default '' check (char_length(texto) <= 500),
+  creado    timestamptz not null default now(),
+  resuelto  boolean not null default false
+);
+create index if not exists comentarios_parque_idx on public.comentarios (parque, creado desc);
+create index if not exists comentarios_usuario_idx on public.comentarios (usuario, creado);
+
+-- ---------- Límites anti-spam ----------
 create or replace function public.parques_hoy(uid uuid) returns integer
 language sql stable security definer set search_path = public as $$
   select count(*)::int from public.parques where creado_por = uid and creado > now() - interval '1 day';
+$$;
+create or replace function public.comentarios_hoy(uid uuid) returns integer
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.comentarios where usuario = uid and creado > now() - interval '1 day';
 $$;
 
 -- ---------- Reglas de acceso (RLS) ----------
 alter table public.parques enable row level security;
 alter table public.valoraciones enable row level security;
+alter table public.comentarios enable row level security;
 
+-- Parques: todos ven los aprobados; cada cuenta ve también los suyos pendientes; admin ve todo.
 drop policy if exists "parques: leer todos" on public.parques;
-create policy "parques: leer todos" on public.parques for select to anon, authenticated using (true);
+drop policy if exists "parques: leer" on public.parques;
+create policy "parques: leer" on public.parques for select to anon, authenticated
+  using (estado = 'aprobado' or creado_por = auth.uid() or public.is_admin());
 
 drop policy if exists "parques: crear propios" on public.parques;
 create policy "parques: crear propios" on public.parques for insert to authenticated
-  with check (creado_por = auth.uid() and public.parques_hoy(auth.uid()) < 20);
+  with check (public.parques_hoy(auth.uid()) < 20);
+
+drop policy if exists "parques: aprobar (admin)" on public.parques;
+create policy "parques: aprobar (admin)" on public.parques for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "parques: borrar propios" on public.parques;
-create policy "parques: borrar propios" on public.parques for delete to authenticated using (creado_por = auth.uid());
+drop policy if exists "parques: borrar" on public.parques;
+create policy "parques: borrar" on public.parques for delete to authenticated
+  using (creado_por = auth.uid() or public.is_admin());
 
+-- Valoraciones
 drop policy if exists "valoraciones: leer todas" on public.valoraciones;
 create policy "valoraciones: leer todas" on public.valoraciones for select to anon, authenticated using (true);
-
 drop policy if exists "valoraciones: crear propias" on public.valoraciones;
 create policy "valoraciones: crear propias" on public.valoraciones for insert to authenticated with check (usuario = auth.uid());
-
 drop policy if exists "valoraciones: cambiar propias" on public.valoraciones;
 create policy "valoraciones: cambiar propias" on public.valoraciones for update to authenticated
   using (usuario = auth.uid()) with check (usuario = auth.uid());
+
+-- Comentarios
+drop policy if exists "comentarios: leer" on public.comentarios;
+create policy "comentarios: leer" on public.comentarios for select to anon, authenticated using (true);
+drop policy if exists "comentarios: crear" on public.comentarios;
+create policy "comentarios: crear" on public.comentarios for insert to authenticated
+  with check (usuario = auth.uid() and resuelto = false and public.comentarios_hoy(auth.uid()) < 30);
+drop policy if exists "comentarios: resolver (admin)" on public.comentarios;
+create policy "comentarios: resolver (admin)" on public.comentarios for update to authenticated
+  using (public.is_admin()) with check (public.is_admin());
+drop policy if exists "comentarios: borrar" on public.comentarios;
+create policy "comentarios: borrar" on public.comentarios for delete to authenticated
+  using (usuario = auth.uid() or public.is_admin());
 
 -- ---------- Fotos (Storage): bucket público, 3 MB por foto, solo imágenes ----------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('fotos', 'fotos', true, 3145728, array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update set public = true, file_size_limit = 3145728, allowed_mime_types = array['image/jpeg','image/png','image/webp'];
 
--- Cada cuenta solo sube y borra dentro de su carpeta (<id de usuario>/foto.jpg).
 drop policy if exists "fotos: subir propias" on storage.objects;
 create policy "fotos: subir propias" on storage.objects for insert to authenticated
   with check (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
-
 drop policy if exists "fotos: borrar propias" on storage.objects;
 create policy "fotos: borrar propias" on storage.objects for delete to authenticated
-  using (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+
+-- ---------- Hacerte administrador ----------
+-- 1) Supabase → Authentication → Users → Add user → Create new user: tu email y una contraseña (marca "Auto Confirm User").
+-- 2) Ejecuta esta línea cambiando el email por el tuyo:
+-- insert into public.admins (user_id) select id from auth.users where email = 'TU-EMAIL@ejemplo.com' on conflict do nothing;

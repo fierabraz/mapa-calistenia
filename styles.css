@@ -126,3 +126,37 @@ label.f span.hint{font-weight:400;color:var(--muted);font-size:12.5px}
   .count{display:none}
   header .btn.primary{font-size:14px;padding:6px 10px}
 }
+
+/* Mejoras: filtros, pestañas, rutinas, comentarios, moderación */
+.hbtn{background:transparent;color:#f3f4f2;border-color:#5d6872;padding:6px 10px;font-size:14px}
+.hbtn:hover{border-color:#f3f4f2}
+.filters{border:1px solid var(--line);border-radius:8px;padding:8px 12px;background:var(--bg)}
+.filters summary{cursor:pointer;font-weight:600;font-family:var(--font-display);text-transform:uppercase;letter-spacing:.05em}
+.filters[open] summary{margin-bottom:10px}
+.fgroup{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.flabel{font-size:12.5px;color:var(--muted);font-weight:600}
+.filters .chip{background:var(--surface)}
+.tag{align-self:flex-start;font-size:12px;font-weight:600;border-radius:4px;padding:1px 6px;background:var(--line);color:var(--ink)}
+.tag.warn{background:#fde7b0;color:#6b4a00}
+.banner.warn{border-left-color:var(--danger)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line)}
+.tab{background:none;border:0;border-bottom:3px solid transparent;padding:8px 10px;cursor:pointer;font-family:var(--font-display);font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:15px;color:var(--muted)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.routine{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.routine .note{margin:0}
+.routine ol{margin:6px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:5px}
+.routine li span:first-child{display:block}
+.routine li .mono{color:var(--muted);font-size:12.5px}
+.comform{display:flex;flex-direction:column;gap:8px}
+.comments{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.comment{padding:10px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:4px}
+.comment p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.comment.alert{border-left:3px solid var(--danger);padding-left:10px}
+.cmeta{font-size:12.5px;color:var(--muted)}
+.back.small{font-size:13px}
+.modrow{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-bottom:1px solid var(--line)}
+.linkish{background:none;border:0;padding:0;text-align:left;cursor:pointer;color:var(--ink)}
+.linkish:hover b{text-decoration:underline}
+.foot{text-align:center;margin-top:8px}
+.foot a,.banner a{color:var(--steel)}
+@media (max-width:520px){.hbtn{display:none}}
