@@ -645,7 +645,8 @@ function renderNew(){
     <button class="btn primary" type="submit" id="save">${API.demo?t("Guardar parque"):t("Enviar parque")}</button>
   </form>`;
   $("#back").addEventListener("click",backToList);
-  const doPaste=()=>{const c=parseCoords($("#paste").value);const e=$("#pasteErr");
+  const doPaste=()=>{const v=$("#paste").value.trim();const c=parseCoords(v);const e=$("#pasteErr");
+    if(!v){e.hidden=true;return}
     if(c){e.hidden=true;setDraft(c.lat,c.lng,true)}
     else{e.hidden=false;e.textContent=/goo\.gl|maps\.app/.test($("#paste").value)?t("Los enlaces cortos no incluyen las coordenadas. Ábrelo y copia la dirección completa del navegador, o mantén pulsado el punto en Google Maps y copia las coordenadas."):t("No encuentro coordenadas. Prueba con algo como 40.4168, -3.7038.")}};
   $("#geoBtn").addEventListener("click",useMyLocation);
@@ -676,6 +677,7 @@ function updateLocBox(){
   const st=$("#locStatus");if(!st)return;
   const d=S.draft;
   if(!d){st.innerHTML=`<span class="dot"></span><span>${t("Aún no has marcado el sitio")}</span>`;return}
+  const pe=$("#pasteErr");if(pe)pe.hidden=true; // ya hay ubicación (GPS, mapa o enlace): el aviso del enlace ya no aplica
   st.innerHTML=`<span class="dot ok"></span><span class="mono">${d.lat.toFixed(6)}, ${d.lng.toFixed(6)}</span>${d.pais?`<span class="muted">· ${esc([d.ciudad,d.pais].filter(Boolean).join(", "))}</span>`:""}`;
   for(const k of ["ciudad","pais"]){const el=$("#"+k);if(el&&d[k]&&(!el.value||el.dataset.auto==="1")){el.value=d[k];el.dataset.auto="1"}}
 }
