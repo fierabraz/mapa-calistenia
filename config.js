@@ -3,6 +3,6 @@
 // los parques se guardan solo en el navegador de cada persona.
 // La clave "anon / publishable" es pública por diseño: la seguridad la ponen las reglas (RLS) de supabase/schema.sql.
 window.CONFIG = {
-  supabaseUrl: "",
+  supabaseUrl: "https://ktbhzclzjusxauouxzdu.supabase.co",
   supabaseAnonKey: ""
 };
