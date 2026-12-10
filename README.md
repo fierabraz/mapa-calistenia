@@ -81,7 +81,23 @@ NIC Chile no guarda registros DNS: hay que darle unos servidores DNS. Se usa Clo
 3. En Search Console → **Sitemaps** → escribe `sitemap.xml` → Enviar.
 4. En **Inspección de URLs** → `https://mapacalistenia.cl/` → **Solicitar indexación**.
 
-Google tarda de días a unas semanas en mostrar la web. `robots.txt` y `sitemap.xml` ya están en el repositorio.
+Google tarda de días a unas semanas en mostrar la web, y sube en los resultados a medida que hay más parques con fotos y valoraciones.
+
+### Cómo está hecha la parte de Google
+
+- Cada idioma tiene su dirección: `/` (español), `/en/` y `/pt/`, con títulos y descripciones pensados para lo que la gente busca ("parques de calistenia cerca de mí", "calisthenics park near me", "outdoor gym", "academia ao ar livre"…). El idioma lo decide la dirección; el selector lleva a la otra dirección.
+- `seo/generar.py` escribe esos textos (el bloque `seo:inicio` de `index.html`, `en/index.html`, `pt/index.html`), y con los parques aprobados de Supabase crea una página por parque, ciudad y país en los tres idiomas, un directorio y `sitemap.xml`. Los textos se cambian en ese archivo, no en las páginas generadas.
+- La acción **Páginas para Google** (`.github/workflows/seo.yml`) lo ejecuta cada día y en cada cambio de `main`. Para lanzarla a mano: pestaña Actions → Páginas para Google → Run workflow.
+- El dominio principal está en `SITIO`, al principio de `seo/generar.py`.
+
+## 5. Segundo dominio (mapacalistenia.com)
+
+GitHub Pages sirve un solo dominio, y Google muestra una sola versión de cada página. El segundo dominio redirige al principal:
+
+1. Añade el segundo dominio a Cloudflare (si lo compraste ahí ya está).
+2. DNS → un registro **A**, nombre `@`, contenido `192.0.2.1`, con la nube **naranja** (Proxied); y otro igual con nombre `www`.
+3. En esa zona: Rules → **Redirect Rules** → Create rule → *All incoming requests* → URL redirect **Dynamic**, expresión `concat("https://mapacalistenia.cl", http.request.uri.path)`, código **301**, marca *Preserve query string* → Deploy.
+4. Si cambias cuál es el principal, cambia `SITIO` en `seo/generar.py`, el dominio en Settings → Pages y la regla de arriba.
 
 ## Moderación
 

@@ -1,8 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://mapacalistenia.cl/</loc>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc>https://mapacalistenia.cl/</loc><lastmod>2026-12-10</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.cl/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.cl/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.cl/pt/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.cl/"/>
+  </url>
+  <url><loc>https://mapacalistenia.cl/en/</loc><lastmod>2026-12-10</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.cl/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.cl/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.cl/pt/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.cl/"/>
+  </url>
+  <url><loc>https://mapacalistenia.cl/pt/</loc><lastmod>2026-12-10</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.cl/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.cl/en/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.cl/pt/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.cl/"/>
   </url>
 </urlset>
