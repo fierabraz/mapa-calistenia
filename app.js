@@ -641,7 +641,7 @@ function trStatus(m){
   const h=hoyISO(),al=m.pagadoHasta&&m.pagadoHasta>=h;
   if(m.estado==="pausado")return `<div class="banner warn">${t("Tu perfil está pausado y no aparece en el mapa. Escríbenos si crees que es un error.")}</div>`;
   if(m.estado==="aprobado"&&al)return `<div class="banner ok">✓ ${esc(t("Tu perfil está publicado hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
-  if(m.estado==="aprobado")return `<div class="banner warn">${t("Tu suscripción no está al día, así que tu perfil no aparece en el mapa. Paga la mensualidad para volver a aparecer.")}</div>`;
+  if(m.estado==="aprobado")return `<div class="banner warn">${t("Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer al tiro.",{d:m.pagadoHasta?fmtISO(m.pagadoHasta):"—"})}</div>`;
   if(m.regalo)return `<div class="banner ok">🎁 ${esc(t("Tienes 3 meses de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   return `<div class="banner">${t("Recibimos tu perfil. Se publica cuando lo revisemos y se confirme el primer pago.")}</div>`;
 }
@@ -756,7 +756,7 @@ async function saveTrainer(){
 function adminTrainers(){
   const h=hoyISO(),ord={pendiente:0,aprobado:1,pausado:2};
   const list=S.allTr.slice().sort((a,b)=>ord[a.estado]-ord[b.estado]||String(a.pagadoHasta||"").localeCompare(String(b.pagadoHasta||"")));
-  const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Vencido el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
+  const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Inactivo: venció el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
   const stp=x=>x.estado==="pendiente"&&x.pagadoHasta&&x.pagadoHasta>=h?" · "+t("pagado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):"";
   return `<h3>${t("Entrenadores")} (${list.length})</h3>
     <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")} ${t("Quien agrega un parque recibe 3 meses gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.")}</p>
