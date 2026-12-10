@@ -6,7 +6,7 @@ const EXTRAS=[["luz","Iluminación nocturna"],["agua","Fuente de agua"],["sombra
 const LABEL=Object.fromEntries(EQUIP.concat(EXTRAS));
 const lbl=k=>LABEL[k]?t(LABEL[k]):k;
 const TIPOS={comentario:"Comentario",danado:"Está dañado",cerrado:"Está cerrado"};
-const MAX_PHOTOS=3;
+const MAX_PHOTOS=5;
 // Mapa limpio (positron) de día y oscuro de noche, según el celular. Si un estilo no responde, se usa liberty.
 const MAP_STYLES={light:"https://tiles.openfreemap.org/styles/positron",dark:"https://tiles.openfreemap.org/styles/dark",fallback:"https://tiles.openfreemap.org/styles/liberty"};
 const darkMQ=window.matchMedia?matchMedia("(prefers-color-scheme: dark)"):{matches:false,addEventListener(){}};
@@ -359,7 +359,7 @@ function renderList(){
   let body;
   if(S.error&&!S.loaded)body=`<div class="empty-state"><h3>${t("No se pueden cargar los parques")}</h3><p class="note">${esc(S.error)}</p><button class="btn" type="button" data-act="retry">${t("Reintentar")}</button></div>`;
   else if(!S.loaded)body=`<p class="muted">${t("Cargando parques…")}</p>`;
-  else if(!S.parks.size)body=`<div class="empty-state"><h3>${t("Todavía no hay parques")}</h3><p class="note">${t("Sé la primera persona en marcar uno: pulsa Añadir parque, usa tu ubicación, toca el sitio en el mapa o pega un enlace de Google Maps, y sube hasta 3 fotos.")}</p><button class="btn primary" type="button" data-act="add">${t("+ Añadir el primero")}</button></div>`;
+  else if(!S.parks.size)body=`<div class="empty-state"><h3>${t("Todavía no hay parques")}</h3><p class="note">${t("Sé la primera persona en marcar uno: pulsa Añadir parque, usa tu ubicación, toca el sitio en el mapa o pega un enlace de Google Maps, y sube hasta 5 fotos.")}</p><button class="btn primary" type="button" data-act="add">${t("+ Añadir el primero")}</button></div>`;
   else if(!arr.length)body=`<p class="muted">${t("Ningún parque coincide.")}${q?" "+esc(t("Pulsa Intro para buscar “{q}” como lugar en el mapa.",{q:S.q})):""}</p>`;
   else body=`<div class="list">${arr.slice(0,200).map(x=>{const ph=(x.p.fotos||[])[0];return `<button type="button" class="item" data-id="${esc(x.id)}">
       ${ph?`<img class="thumb" alt="" loading="lazy" src="${esc(API.photoUrl(ph))}">`:`<span class="thumb empty">—</span>`}
@@ -730,7 +730,7 @@ async function save(){
    Cabecera: textos, idioma, instalar app
    ===================================================================== */
 $("#tagline").textContent=t("Parques de street workout de todo el mundo");
-$("#addBtn").textContent=t("+ Añadir parque");
+$("#addBtn").innerHTML=`<span class="lg">${esc(t("+ Añadir parque"))}</span><span class="sm">+ ${esc(t("Añadir"))}</span>`;$("#addBtn").setAttribute("aria-label",t("+ Añadir parque").replace(/^\+\s*/,""));
 $("#installBtn").textContent=t("Instalar app");
 $("#map").setAttribute("aria-label",t("Mapa con parques de calistenia"));
 const ls=$("#lang");ls.value=lang;ls.setAttribute("aria-label",t("Idioma"));

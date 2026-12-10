@@ -1,6 +1,6 @@
 # Mapa Calistenia
 
-Mapa colaborativo e internacional de parques de calistenia y street workout: cualquier persona, en cualquier país, puede añadir parques con su ubicación exacta, equipamiento, hasta 3 fotos, valoraciones y comentarios.
+Mapa colaborativo e internacional de parques de calistenia y street workout: cualquier persona, en cualquier país, puede añadir parques con su ubicación exacta, equipamiento, hasta 5 fotos, valoraciones y comentarios.
 
 - **Mapa de calles real**: [MapLibre GL JS](https://maplibre.org) con teselas de [OpenFreeMap](https://openfreemap.org) (datos © OpenStreetMap), con los nombres del mapa en el idioma de cada persona. Gratis y sin clave.
 - **Idiomas**: español, inglés y portugués. Se detecta el idioma del navegador y se puede cambiar con el selector de la cabecera. Los textos están en `i18n.js`.
@@ -43,7 +43,7 @@ Mientras `config.js` esté vacío, la web funciona en **modo demostración** (lo
 
 Para moderar, abre la web, baja hasta **Acceso de moderación** (o ve a `…/#admin`) y entra con tu email y contraseña. Verás los parques pendientes y los avisos abiertos.
 
-Reglas que aplica la base de datos: cualquiera ve los parques aprobados, las valoraciones y los comentarios; para crear hace falta sesión (anónima vale); los parques nuevos entran como pendientes y solo los ve quien los creó hasta que un admin los aprueba; cada cuenta borra solo lo suyo y el admin puede borrar todo; una valoración por persona y parque; máximo 3 fotos de 3 MB; máximo 20 parques y 30 comentarios por cuenta y día.
+Reglas que aplica la base de datos: cualquiera ve los parques aprobados, las valoraciones y los comentarios; para crear hace falta sesión (anónima vale); los parques nuevos entran como pendientes y solo los ve quien los creó hasta que un admin los aprueba; cada cuenta borra solo lo suyo y el admin puede borrar todo; una valoración por persona y parque; máximo 5 fotos de 3 MB; máximo 20 parques y 30 comentarios por cuenta y día.
 
 ## 3. Dominio propio (opcional)
 

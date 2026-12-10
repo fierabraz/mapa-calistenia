@@ -193,3 +193,8 @@ header.top .btn,header.top .langsel{white-space:nowrap;flex:none}
 @media (max-width:1100px){.brand small{display:none}}
 @media (max-width:900px){.count{display:none}}
 @media (max-width:700px){.hbtn{display:none}}
+/* La columna de la app nunca crece más que la pantalla (evita que el celular aleje la vista) */
+.app{grid-template-columns:minmax(0,1fr)}
+#addBtn .sm{display:none}
+@media (max-width:520px){.brand h1{font-size:17px;line-height:1;white-space:normal}header .btn.primary{font-size:14px;padding:6px 12px}#addBtn .lg{display:none}#addBtn .sm{display:inline}}
+@media (max-width:359px){.brand h1{font-size:14px}header.top{gap:6px}}
