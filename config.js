@@ -4,5 +4,5 @@
 // La clave "anon / publishable" es pública por diseño: la seguridad la ponen las reglas (RLS) de supabase/schema.sql.
 window.CONFIG = {
   supabaseUrl: "https://ktbhzclzjusxauouxzdu.supabase.co",
-  supabaseAnonKey: ""
+  supabaseAnonKey: "sb_publishable_9cjmHzOZiXHT6U4rTzs8qQ_B5BwnutH"
 };
