@@ -104,7 +104,7 @@ function SupabaseBackend(){
   B.photoUrl=p=>sb.storage.from("fotos").getPublicUrl(p).data.publicUrl;
   // Entrenadores: la lista pública sale de la vista entrenadores_publicos (sin email); el perfil propio y el panel admin leen la tabla.
   const fromTr=r=>({id:r.id,usuario:r.usuario,nombre:r.nombre,foto:r.foto||"",bio:r.bio||"",especialidades:r.especialidades||[],precio:r.precio||"",
-    whatsapp:r.whatsapp||"",instagram:r.instagram||"",email:r.email||"",parques:r.parques||[],estado:r.estado||"aprobado",pagadoHasta:r.pagado_hasta||null,creado:Date.parse(r.creado)||0});
+    whatsapp:r.whatsapp||"",instagram:r.instagram||"",email:r.email||"",parques:r.parques||[],estado:r.estado||"aprobado",pagadoHasta:r.pagado_hasta||null,regalo:!!r.regalo,creado:Date.parse(r.creado)||0});
   const toTr=d=>({nombre:d.nombre,bio:d.bio,especialidades:d.especialidades,precio:d.precio,whatsapp:d.whatsapp,instagram:d.instagram,email:d.email,parques:d.parques});
   B.loadTrainers=async()=>chk(await sb.from("entrenadores_publicos").select("*").limit(5000)).map(fromTr);
   B.myTrainer=async()=>{if(!B.me)return null;const d=chk(await sb.from("entrenadores").select("*").eq("usuario",B.me).maybeSingle());return d?fromTr(d):null};
@@ -429,7 +429,7 @@ function renderList(){
     <div class="sortrow"><span class="muted">${S.loaded?t("{a} de {b}",{a:arr.length,b:S.parks.size}):""}</span>
       <label>${t("Ordenar:")} <select id="sort"><option value="cerca"${S.sort==="cerca"?" selected":""}>${S.myPos?t("Más cerca de ti"):t("Cerca del centro del mapa")}</option><option value="valorados"${S.sort==="valorados"?" selected":""}>${t("Mejor valorados")}</option><option value="recientes"${S.sort==="recientes"?" selected":""}>${t("Más recientes")}</option></select></label></div>
     ${body}
-    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")}</span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
+    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 3 meses.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
     </div>`;
   const qi=$("#q");
@@ -642,6 +642,7 @@ function trStatus(m){
   if(m.estado==="pausado")return `<div class="banner warn">${t("Tu perfil está pausado y no aparece en el mapa. Escríbenos si crees que es un error.")}</div>`;
   if(m.estado==="aprobado"&&al)return `<div class="banner ok">✓ ${esc(t("Tu perfil está publicado hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   if(m.estado==="aprobado")return `<div class="banner warn">${t("Tu suscripción no está al día, así que tu perfil no aparece en el mapa. Paga la mensualidad para volver a aparecer.")}</div>`;
+  if(m.regalo)return `<div class="banner ok">🎁 ${esc(t("Tienes 3 meses de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   return `<div class="banner">${t("Recibimos tu perfil. Se publica cuando lo revisemos y se confirme el primer pago.")}</div>`;
 }
 function payBox(){
@@ -653,6 +654,11 @@ function payBox(){
       :`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`}
   </div>`;
 }
+function giftBox(m){
+  if(API.demo||(m&&m.regalo))return "";
+  const own=[...S.parks.values()].filter(p=>p.creadoPor&&p.creadoPor===API.me),sent=own.length>0;
+  return `<div class="banner gift">🎁 <b>${t("3 meses gratis")}</b> ${own.some(p=>p.estado==="aprobado")?t("Ya tienes un parque aprobado: al enviar tu perfil se suman 3 meses gratis."):sent?t("Ya agregaste un parque desde este dispositivo: cuando lo aprobemos, se suman 3 meses gratis a tu perfil."):t("Agrega al mapa un parque que todavía no esté (desde este mismo teléfono o navegador). Cuando lo aprobemos, se suman 3 meses gratis a tu perfil.")}${sent?"":` <a href="#" id="trGift">${t("Agregar un parque")}</a>`}</div>`;
+}
 function renderTrainer(){
   setHash("#entrenador");
   const m=S.mine;
@@ -663,6 +669,7 @@ function renderTrainer(){
     <button class="back" type="button" id="back">← ${t("Volver")}</button>
     <div><div class="eyebrow">${t("Entrenadores")}</div><h2>${m?t("Tu perfil de entrenador"):t("Publica tu perfil de entrenador")}</h2></div>
     ${S.trOk?`<div class="banner ok">✓ ${esc(S.trOk)}</div>`:""}
+    ${giftBox(m)}
     ${m?trStatus(m)+payBox():`<p class="note" style="margin:0">${t("Tu perfil aparece en la ficha de los parques donde das clases. La gente te escribe directo por WhatsApp o Instagram, sin comisiones.")}${TRCFG.precio?" "+esc(t("Cuesta {p}.",{p:TRCFG.precio})):""}</p>`}
     <h3>${t("1. Sobre ti")}</h3>
     <div class="trphoto"><button type="button" class="slot round" id="trPh" aria-label="${esc(t("Foto de perfil"))}">${ph?`<img src="${esc(ph)}" alt="">`:t("+ Foto")}</button>
@@ -689,6 +696,7 @@ function renderTrainer(){
   $("#trFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f||!/^image\//.test(f.type))return;
     if(trPhoto)URL.revokeObjectURL(trPhoto.url);trPhoto={file:f,url:URL.createObjectURL(f)};$("#trPh").innerHTML=`<img src="${esc(trPhoto.url)}" alt="">`});
   $("#trForm").addEventListener("submit",e=>{e.preventDefault();saveTrainer()});
+  const tg=$("#trGift");tg&&tg.addEventListener("click",e=>{e.preventDefault();startNew()});
   const del=$("#trDel");
   if(del)del.addEventListener("click",()=>{
     const row=$("#trDelRow");row.innerHTML=`<span class="err" style="align-self:center">${t("¿Borrar tu perfil? Deja de aparecer en el mapa.")}</span><button class="btn danger" type="button" id="trDelOk">${t("Sí, borrar")}</button><button class="btn ghost" type="button" id="trDelNo">${t("Cancelar")}</button>`;
@@ -749,20 +757,22 @@ function adminTrainers(){
   const h=hoyISO(),ord={pendiente:0,aprobado:1,pausado:2};
   const list=S.allTr.slice().sort((a,b)=>ord[a.estado]-ord[b.estado]||String(a.pagadoHasta||"").localeCompare(String(b.pagadoHasta||"")));
   const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Vencido el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
+  const stp=x=>x.estado==="pendiente"&&x.pagadoHasta&&x.pagadoHasta>=h?" · "+t("pagado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):"";
   return `<h3>${t("Entrenadores")} (${list.length})</h3>
-    <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")}</p>
+    <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")} ${t("Quien agrega un parque recibe 3 meses gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.")}</p>
     ${list.length?`<div class="list">${list.map(x=>`<div class="modrow">
-      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x))}</span><br>
+      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x)+stp(x))}</span>${x.regalo?` <span class="tag coach">🎁 ${t("Regalo 3 meses")}</span>`:""}<br>
       <span class="note">${esc(x.email)}${x.whatsapp?" · +"+esc(x.whatsapp):""}${x.instagram?" · @"+esc(x.instagram):""}</span><br>
       <span class="note">${esc(x.parques.map(id=>S.parks.get(id)?.nombre).filter(Boolean).join(", ")||t("Sin parques"))}</span>
       ${x.bio?`<p class="note" style="margin:4px 0 0;white-space:pre-line">${esc(x.bio)}</p>`:""}</div>
-      <div class="row"><button class="btn primary" type="button" data-trmes="${esc(x.id)}">${t("+1 mes")}</button>
+      <div class="row">${x.estado==="pendiente"?`<button class="btn primary" type="button" data-trok="${esc(x.id)}">${t("Aprobar")}</button>`:""}<button class="btn${x.estado==="pendiente"?"":" primary"}" type="button" data-trmes="${esc(x.id)}">${t("+1 mes")}</button>
       ${x.estado!=="pausado"?`<button class="btn" type="button" data-trpausa="${esc(x.id)}">${t("Pausar")}</button>`:""}
       <button class="btn danger ghost" type="button" data-trdel="${esc(x.id)}">${t("Borrar")}</button></div></div>`).join("")}</div>`:`<p class="muted">${t("Todavía no hay entrenadores.")}</p>`}`;
 }
 function bindAdminTrainers(){
   const upd=async(b,id,patch)=>{try{const n=await API.adminTrainer(id,patch);S.allTr=S.allTr.map(x=>x.id===id?n:x);try{S.trainers=await API.loadTrainers()}catch(e){}saveCache();render()}catch(e){flash(b,t("No se pudo guardar"))}};
   panel.querySelectorAll("[data-trmes]").forEach(b=>b.addEventListener("click",()=>{const x=S.allTr.find(y=>y.id===b.dataset.trmes);if(x)upd(b,x.id,{estado:"aprobado",pagadoHasta:sumarMes(x.pagadoHasta)})}));
+  panel.querySelectorAll("[data-trok]").forEach(b=>b.addEventListener("click",()=>upd(b,b.dataset.trok,{estado:"aprobado"})));
   panel.querySelectorAll("[data-trpausa]").forEach(b=>b.addEventListener("click",()=>upd(b,b.dataset.trpausa,{estado:"pausado"})));
   panel.querySelectorAll("[data-trdel]").forEach(b=>b.addEventListener("click",async()=>{
     if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}

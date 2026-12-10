@@ -225,3 +225,4 @@ img.tphoto+.tphoto.empty{display:none}
 .paybox h3{margin:0}
 .pprice{font-family:var(--font-display);font-weight:900;font-size:22px}
 .banner.ok{border-color:var(--ok)}
+.banner.gift{border-color:var(--accent);border-width:2px}
