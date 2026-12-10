@@ -1,14 +1,14 @@
 // Service worker: la app abre sin conexión y recuerda el mapa y las fotos que ya has visto.
-const VERSION = "v9";
+const VERSION = "v10";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 const TILES = "tiles-" + VERSION;
-const SHELL_FILES = ["./", "index.html", "styles.css?v=9", "app.js?v=9", "i18n.js?v=9", "config.js", "manifest.webmanifest",
+const SHELL_FILES = ["./", "index.html", "styles.css?v=10", "app.js?v=10", "i18n.js?v=10", "config.js", "manifest.webmanifest",
   "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png"];
 const MAX_TILES = 3000;
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => ![SHELL, RUNTIME, TILES].includes(k)).map(k => caches.delete(k))))
@@ -22,7 +22,8 @@ async function trim(name, max) {
 // Primero la red (para recibir actualizaciones) y, si no hay conexión, la copia guardada.
 async function networkFirst(req, cacheName) {
   const c = await caches.open(cacheName);
-  try { const res = await fetch(req); if (res.ok) c.put(req, res.clone()); return res; }
+  // "no-cache": siempre pregunta al servidor si hay versión nueva (evita los 10 min de caché de GitHub Pages).
+  try { const res = await fetch(req, { cache: "no-cache" }); if (res.ok) c.put(req, res.clone()); return res; }
   catch (e) { const hit = await c.match(req, { ignoreSearch: true }); if (hit) return hit; throw e; }
 }
 // Primero la copia guardada y, en segundo plano, se actualiza.
