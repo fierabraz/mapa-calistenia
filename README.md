@@ -61,14 +61,27 @@ Los entrenadores publican su perfil (foto, presentación, especialidades, precio
 
 El perfil queda ligado a la cuenta anónima del navegador donde se creó: para editarlo hay que volver desde el mismo teléfono o navegador (o lo editas tú en Supabase → Table Editor → `entrenadores`).
 
-## 3. Dominio propio (opcional)
+## 3. Dominio propio: mapacalistenia.cl
 
-1. Compra el dominio (p. ej. `mapacalistenia.com`) en cualquier registrador.
-2. En el DNS del dominio:
-   - Para el dominio raíz, cuatro registros **A** → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
-   - Para `www`, un **CNAME** → `<usuario>.github.io`.
-3. En GitHub: Settings → Pages → Custom domain → escribe el dominio → Save, y marca **Enforce HTTPS** cuando aparezca (el GPS necesita HTTPS).
-4. En Supabase: Authentication → URL Configuration → Site URL → tu dominio.
+NIC Chile no guarda registros DNS: hay que darle unos servidores DNS. Se usa Cloudflare (gratis).
+
+1. Crea una cuenta en https://dash.cloudflare.com → **Add a domain** → `mapacalistenia.cl` → plan **Free**.
+2. En Cloudflare → DNS → Records, borra lo que haya importado y crea (todos con la nube en **gris, "DNS only"**):
+   - 4 registros **A**, nombre `@` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
+   - 4 registros **AAAA**, nombre `@` → `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
+   - 1 registro **CNAME**, nombre `www` → `fierabraz.github.io`.
+3. Cloudflare te muestra 2 servidores (tipo `xxx.ns.cloudflare.com`). En https://www.nic.cl → Mis dominios → `mapacalistenia.cl` → Modificar → **Servidores DNS**, borra los que haya (o la redirección web) y pon esos 2.
+4. Cuando Cloudflare diga que el dominio está activo (minutos a unas horas): GitHub → Settings → Pages → **Custom domain** → `mapacalistenia.cl` → Save. Espera el check verde y marca **Enforce HTTPS** (el GPS necesita HTTPS). Esto crea solo el archivo `CNAME` en el repositorio; no lo crees a mano antes, o la web dejaría de abrir mientras el DNS no esté listo.
+5. Supabase → Authentication → URL Configuration → **Site URL** → `https://mapacalistenia.cl`.
+
+## 4. Salir en Google
+
+1. Entra a https://search.google.com/search-console → **Agregar propiedad** → **Dominio** → `mapacalistenia.cl`.
+2. Google da un registro **TXT** (`google-site-verification=…`). Créalo en Cloudflare → DNS → Add record → tipo TXT, nombre `@`, contenido ese texto. Vuelve a Search Console → **Verificar**.
+3. En Search Console → **Sitemaps** → escribe `sitemap.xml` → Enviar.
+4. En **Inspección de URLs** → `https://mapacalistenia.cl/` → **Solicitar indexación**.
+
+Google tarda de días a unas semanas en mostrar la web. `robots.txt` y `sitemap.xml` ya están en el repositorio.
 
 ## Moderación
 
