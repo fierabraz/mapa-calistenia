@@ -126,6 +126,17 @@ GitHub Pages sirve un solo dominio y Google muestra una sola versión de cada p�
 
 Si quieres que el `.com` pase a ser el principal (mejor para búsquedas fuera de Chile): cambia `SITIO` en `seo/generar.py`, el dominio en Settings → Pages, y la redirección pasa a ir del `.cl` al `.com`.
 
+## Estadísticas de visitas
+
+Dos partes, las dos gratis:
+
+1. **Visitas de toda la web (Cloudflare Web Analytics).** Personas por día, países, celular o computador y de dónde llegan (Google, Instagram…). Sin cookies, así que no hace falta aviso de cookies.
+   1. En [dash.cloudflare.com](https://dash.cloudflare.com) → menú de la izquierda **Analytics & Logs → Web Analytics** → **Add a site**.
+   2. Escribe `mapacalistenia.cl` y elige la opción manual (**Manage site** → código JS), porque los registros DNS están en gris (DNS only) por GitHub Pages: la activación automática solo sirve con la nube naranja.
+   3. Copia el valor de `"token"` del código que te muestra y pégalo en `config.js`, en `cloudflareAnalytics`. Las páginas de parques para Google lo toman de ahí en la siguiente pasada de la acción diaria.
+   4. Los números aparecen en Web Analytics unos minutos después de las primeras visitas.
+2. **Parques más vistos.** Ejecuta `supabase/vistas.sql` en Supabase (SQL Editor → pega → Run). Desde ese momento la web suma una vista cada vez que alguien abre la ficha de un parque, y en **Moderar** ves la lista de los más vistos en los últimos 30 días. Tus propias visitas como administración no cuentan.
+
 ## Avisos por correo (parques nuevos y entrenadores)
 
 Te llega un correo cada vez que alguien sube un parque (queda pendiente de revisar) o se inscribe un entrenador. Usa [Resend](https://resend.com) (gratis hasta 3.000 correos al mes) y una Edge Function de Supabase. Ninguna clave queda en este repositorio.

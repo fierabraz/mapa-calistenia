@@ -1,9 +1,9 @@
 // Service worker: la app abre sin conexión y recuerda el mapa y las fotos que ya has visto.
-const VERSION = "v20";
+const VERSION = "v21";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 const TILES = "tiles-" + VERSION;
-const SHELL_FILES = ["./", "index.html", "styles.css?v=20", "app.js?v=20", "i18n.js?v=20", "config.js", "manifest.webmanifest",
+const SHELL_FILES = ["./", "index.html", "styles.css?v=21", "app.js?v=21", "i18n.js?v=21", "config.js", "manifest.webmanifest",
   "vendor/maplibre-gl.js", "vendor/maplibre-gl.css", "vendor/supabase.js", "icons/icon-192.png", "icons/icon-512.png"];
 const MAX_TILES = 3000;
 
