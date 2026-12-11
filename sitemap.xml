@@ -1,21 +1,39 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-  <url><loc>https://mapacalistenia.com/</loc><lastmod>2026-12-10</lastmod>
+  <url><loc>https://mapacalistenia.com/</loc><lastmod>2026-12-11</lastmod>
     <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/"/>
   </url>
-  <url><loc>https://mapacalistenia.com/en/</loc><lastmod>2026-12-10</lastmod>
+  <url><loc>https://mapacalistenia.com/en/</loc><lastmod>2026-12-11</lastmod>
     <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/"/>
   </url>
-  <url><loc>https://mapacalistenia.com/pt/</loc><lastmod>2026-12-10</lastmod>
+  <url><loc>https://mapacalistenia.com/pt/</loc><lastmod>2026-12-11</lastmod>
     <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/"/>
     <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/"/>
     <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/"/>
+  </url>
+  <url><loc>https://mapacalistenia.com/parques/</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/parques/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/parks/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/parques/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/parques/"/>
+  </url>
+  <url><loc>https://mapacalistenia.com/en/parks/</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/parques/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/parks/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/parques/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/parques/"/>
+  </url>
+  <url><loc>https://mapacalistenia.com/pt/parques/</loc><lastmod>2026-12-11</lastmod>
+    <xhtml:link rel="alternate" hreflang="es" href="https://mapacalistenia.com/parques/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://mapacalistenia.com/en/parks/"/>
+    <xhtml:link rel="alternate" hreflang="pt" href="https://mapacalistenia.com/pt/parques/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://mapacalistenia.com/parques/"/>
   </url>
 </urlset>
