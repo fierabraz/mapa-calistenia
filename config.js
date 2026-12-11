@@ -5,10 +5,21 @@
 window.CONFIG = {
   supabaseUrl: "https://ktbhzclzjusxauouxzdu.supabase.co",
   supabaseAnonKey: "sb_publishable_9cjmHzOZiXHT6U4rTzs8qQ_B5BwnutH",
-  // Entrenadores: lo que cuesta aparecer en el mapa y el enlace de pago (p. ej. un plan de suscripción de Mercado Pago).
-  // Si pagoUrl está vacío, la web les dice que les escribirás por email para coordinar el pago.
+  // Entrenadores: lo que cuesta aparecer en el mapa y cómo pagan.
+  // transferencia: datos que se muestran al entrenador para pagar por transferencia (borra el bloque para no mostrarlos).
+  // pagoUrl: para más adelante, enlace de un plan de suscripción de Mercado Pago (se muestra como botón "Pagar suscripción").
+  // Si no hay ni transferencia ni pagoUrl, la web les dice que les escribirás por email para coordinar el pago.
   entrenadores: {
     precio: "$5.000 CLP al mes",
+    transferencia: {
+      nombre: "Oscar Rojas Campos",
+      rut: "15.601.111-8",
+      banco: "Banco Falabella",
+      tipo: "Cuenta Corriente",
+      cuenta: "1-999-638769-5",
+      email: "o.rojas.campos@gmail.com",
+      monto: "$5.000"
+    },
     pagoUrl: ""
   },
   // Tienda (sección "Equípate"). Cambia cada url por tu enlace de afiliado de Mercado Libre
