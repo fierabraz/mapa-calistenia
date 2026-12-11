@@ -7,8 +7,10 @@ window.CONFIG = {
   supabaseAnonKey: "sb_publishable_9cjmHzOZiXHT6U4rTzs8qQ_B5BwnutH",
   // Entrenadores: lo que cuesta aparecer en el mapa y cómo pagan.
   // transferencia: datos que se muestran al entrenador para pagar por transferencia (borra el bloque para no mostrarlos).
-  // pagoUrl: para más adelante, enlace de un plan de suscripción de Mercado Pago (se muestra como botón "Pagar suscripción").
-  // Si no hay ni transferencia ni pagoUrl, la web les dice que les escribirás por email para coordinar el pago.
+  // mercadoPago: true muestra el botón "Pagar con Mercado Pago" (suscripción mensual automática). Actívalo solo después de
+  //   crear la función "mercadopago" en Supabase con tu Access Token (README → Cobro automático con Mercado Pago).
+  // pagoUrl: alternativa simple sin activación automática, un enlace de pago fijo (solo se usa si mercadoPago es false).
+  // Si no hay ni transferencia ni Mercado Pago ni pagoUrl, la web les dice que les escribirás por email para coordinar el pago.
   entrenadores: {
     precio: "$5.000 CLP al mes",
     transferencia: {
@@ -20,6 +22,7 @@ window.CONFIG = {
       email: "o.rojas.campos@gmail.com",
       monto: "$5.000"
     },
+    mercadoPago: false,
     pagoUrl: ""
   },
   // Tienda (sección "Equípate"). Cambia cada url por tu enlace de afiliado de Mercado Libre
