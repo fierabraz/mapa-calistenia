@@ -554,7 +554,7 @@ function renderDetail(){
   const dist=S.myPos?fmtKm(km(S.myPos,p)):"";
   const coms=S.comments[id];
   const nj=S.juntadas.filter(j=>j.parque===id).length;
-  const tabs=[["info",t("Ficha")]].concat(comOn()&&p.estado!=="pendiente"?[["juntadas",t("Juntadas")+(nj?" ("+nj+")":"")],["ranking",t("Ranking")]]:[])
+  const tabs=[["info",t("Ficha")]].concat(comOn()&&p.estado!=="pendiente"?[["juntadas",t("Juntas")+(nj?" ("+nj+")":"")],["ranking",t("Ranking")]]:[])
     .concat([["rutinas",t("Rutinas")],["comentarios",t("Comentarios")+(coms&&coms.length?" ("+coms.length+")":"")]]);
   if(!tabs.some(x=>x[0]===S.tab))S.tab="info";
   let tabBody="";
@@ -1070,15 +1070,15 @@ function juntadasTab(id){
   const list=S.juntadas.filter(j=>j.parque===id).sort((a,b)=>a.cuando-b.cuando);
   const hoy=hoyISO();
   return `${S.apodoAsk?apodoForm(t("Ponte un apodo para anotarte (así el grupo sabe quién va)")):""}
-    ${list.length?`<div class="juntadas">${list.map(j=>juntadaCard(j,false)).join("")}</div>`:`<p class="muted" style="margin:0">${t("No hay juntadas programadas en este parque. ¡Arma la primera!")}</p>`}
-    <form class="jform" id="jForm" novalidate><h3>${t("Crear una juntada")}</h3>
+    ${list.length?`<div class="juntadas">${list.map(j=>juntadaCard(j,false)).join("")}</div>`:`<p class="muted" style="margin:0">${t("No hay juntas programadas en este parque. ¡Arma la primera!")}</p>`}
+    <form class="jform" id="jForm" novalidate><h3>${t("Crear una junta")}</h3>
       <label class="f" for="jTit">${t("¿Qué van a entrenar?")}<input type="text" id="jTit" maxlength="80" placeholder="${esc(t("Ej.: Dominadas y fondos, todos los niveles"))}"></label>
       <div class="row" style="flex-wrap:nowrap"><label class="f" for="jDia" style="flex:1;min-width:0">${t("Día")}<input type="date" id="jDia" min="${hoy}" value="${hoy}"></label>
         <label class="f" for="jHora" style="flex:1;min-width:0">${t("Hora")}<input type="time" id="jHora" value="10:00"></label></div>
       <label class="f" for="jNota">${t("Detalles")} <span class="hint">${t("Opcional: nivel, qué traer, cómo reconocer al grupo…")}</span><textarea id="jNota" maxlength="300"></textarea></label>
       ${myApodo()?"":`<label class="f" for="jApodo">${t("Tu apodo")} <span class="hint">${t("Así te verá el grupo. Sin datos personales.")}</span><input type="text" id="jApodo" maxlength="24" autocomplete="nickname"></label>`}
       <div class="err" id="jErr" hidden></div>
-      <button class="btn primary" type="submit" id="jSave">${t("Publicar juntada")}</button></form>`;
+      <button class="btn primary" type="submit" id="jSave">${t("Publicar junta")}</button></form>`;
 }
 async function ensureApodoFrom(input){
   if(myApodo())return true;
@@ -1105,14 +1105,14 @@ function bindJuntadas(id){
     const cuando=new Date(y,mo-1,d,hh,mm).getTime();
     if(!dia||isNaN(cuando))return fail(t("Elige el día y la hora."));
     if(cuando<Date.now()-5*60e3)return fail(t("La fecha ya pasó. Elige un día y hora que vengan."));
-    if(cuando>Date.now()+89*86400e3)return fail(t("Solo se pueden crear juntadas para los próximos 3 meses."));
+    if(cuando>Date.now()+89*86400e3)return fail(t("Solo se pueden crear juntas para los próximos 3 meses."));
     btn.disabled=true;
     try{
       await ensureApodoFrom($("#jApodo"));
       const j=await API.addJuntada({parque:id,titulo,cuando,nota});
       S.juntadas.push(j);renderDetail();
     }catch(x){const m=String(x&&x.message||"");
-      fail(x&&x.code==="apodo"?t("Escribe tu apodo (al menos 2 letras)."):/duplicate|unique/i.test(m)?t("Ese apodo ya lo usa otra persona. Prueba con otro."):notReady(x)?t("Las juntadas aún no están activadas en la base de datos."):/row-level/i.test(m)?t("Has creado muchas juntadas hoy. Inténtalo mañana."):t("No se pudo guardar. Revisa la conexión."))}
+      fail(x&&x.code==="apodo"?t("Escribe tu apodo (al menos 2 letras)."):/duplicate|unique/i.test(m)?t("Ese apodo ya lo usa otra persona. Prueba con otro."):notReady(x)?t("Las juntas aún no están activadas en la base de datos."):/row-level/i.test(m)?t("Has creado muchas juntas hoy. Inténtalo mañana."):t("No se pudo guardar. Revisa la conexión."))}
   });
 }
 async function toggleJunta(jid,btn){
@@ -1127,8 +1127,8 @@ async function toggleJunta(jid,btn){
 }
 async function shareJunta(jid,btn){
   const j=S.juntadas.find(x=>x.id===jid),p=j&&S.parks.get(j.parque);if(!j||!p)return;
-  const url=parkUrl(j.parque)+"/juntadas";
-  const text=t("Juntada de calistenia: {t}. {w} en {p}. ¿Vienes?",{t:j.titulo,w:fmtWhen(j.cuando),p:p.nombre});
+  const url=parkUrl(j.parque)+"/juntas";
+  const text=t("Junta de calistenia: {t}. {w} en {p}. ¿Vienes?",{t:j.titulo,w:fmtWhen(j.cuando),p:p.nombre});
   if(navigator.share){try{await navigator.share({title:j.titulo+" · Mapa Calistenia",text,url});return}catch(e){if(e&&e.name==="AbortError")return}}
   copy(text+" "+url,btn,t("Enlace copiado"));
 }
@@ -1137,7 +1137,7 @@ function juntadasCerca(){
   const ref=S.myPos||(()=>{const c=map.getCenter();return{lat:c.lat,lng:c.lng}})();
   const arr=S.juntadas.filter(j=>j.cuando>Date.now()-3600e3&&S.parks.has(j.parque)&&km(ref,S.parks.get(j.parque))<60).sort((a,b)=>a.cuando-b.cuando).slice(0,3);
   if(!arr.length)return "";
-  return `<div class="jnear"><h3>${t("Próximas juntadas cerca")}</h3>${arr.map(j=>juntadaCard(j,true)).join("")}</div>`;
+  return `<div class="jnear"><h3>${t("Próximas juntas cerca")}</h3>${arr.map(j=>juntadaCard(j,true)).join("")}</div>`;
 }
 
 /* Retos y rankings */
@@ -1312,7 +1312,7 @@ function renderAdmin(){
     <h3>${t("Avisos abiertos")} (${reps.length})</h3>
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
-    ${S.comOff?`<div class="banner warn">${t("Falta activar la comunidad (check-ins, juntadas y retos): ejecuta supabase/comunidad.sql en Supabase.")}</div>`:""}
+    ${S.comOff?`<div class="banner warn">${t("Falta activar la comunidad (check-ins, juntas y retos): ejecuta supabase/comunidad.sql en Supabase.")}</div>`:""}
     ${adminTrainers()}
     <button class="btn ghost" type="button" id="logout">${t("Cerrar sesión de administración")}</button>
   </div>`;
@@ -1547,8 +1547,8 @@ async function load(){
 }
 function routeFromHash(){
   const h=location.hash||"";
-  const m=h.match(/^#p-([A-Za-z0-9-]+)(?:\/(juntadas|ranking|rutinas|comentarios))?$/);
-  if(m&&S.parks.has(m[1])){openPark(m[1]);if(m[2]){S.tab=m[2];renderDetail()}return true}
+  const m=h.match(/^#p-([A-Za-z0-9-]+)(?:\/(juntas|juntadas|ranking|rutinas|comentarios))?$/);
+  if(m&&S.parks.has(m[1])){openPark(m[1]);if(m[2]){S.tab=m[2]==="juntas"?"juntadas":m[2];renderDetail()}return true}
   if(h==="#retos"){openRetos();return true}
   if(h==="#perfil"){openPerfil();return true}
   if(h==="#tienda"&&shopItems().length){openTienda();return true}
