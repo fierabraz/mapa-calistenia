@@ -228,7 +228,7 @@ def pagina(lang, title, desc, canon, alts, cuerpo, migas, image=None, ld=None):
 <meta name="theme-color" content="#0e0f0c">
 <link rel="icon" href="/icons/icon-192.png">
 <style>{CSS}</style>
-</head>
+{beacon_cloudflare()}</head>
 <body>
 <main>
 <nav><span class="langs">{langs}</span>{migas}</nav>
@@ -405,6 +405,19 @@ def sitemap(urls):
     out.append("</urlset>\n")
     escribir("sitemap.xml", "\n".join(out))
     escribir("robots.txt", f"User-agent: *\nAllow: /\n\nSitemap: {SITIO}/sitemap.xml\n")
+
+
+def beacon_cloudflare():
+    """Código de Cloudflare Web Analytics para las páginas de parques, ciudades y países (token en config.js)."""
+    try:
+        with open(os.path.join(RAIZ, "config.js"), encoding="utf-8") as f:
+            m = re.search(r'cloudflareAnalytics:\s*"([^"]*)"', f.read())
+    except OSError:
+        return ""
+    if not m or not m.group(1):
+        return ""
+    datos = json.dumps({"token": m.group(1)})
+    return f'<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{e(datos)}\'></script>\n'
 
 
 def leer_config():
