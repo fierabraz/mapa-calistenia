@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://mapacalistenia.com/sitemap.xml
+Sitemap: https://mapacalistenia.cl/sitemap.xml

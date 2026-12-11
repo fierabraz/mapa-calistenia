@@ -15,7 +15,7 @@ import html, json, os, re, shutil, sys, unicodedata, urllib.request
 from collections import defaultdict
 from datetime import date
 
-SITIO = "https://mapacalistenia.com"
+SITIO = "https://mapacalistenia.cl"
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LANGS = ["es", "en", "pt"]
 PREF = {"es": "", "en": "en/", "pt": "pt/"}
