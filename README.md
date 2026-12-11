@@ -137,6 +137,19 @@ Dos partes, las dos gratis:
    4. Los números aparecen en Web Analytics unos minutos después de las primeras visitas.
 2. **Parques más vistos.** Ejecuta `supabase/vistas.sql` en Supabase (SQL Editor → pega → Run). Desde ese momento la web suma una vista cada vez que alguien abre la ficha de un parque, y en **Moderar** ves la lista de los más vistos en los últimos 30 días. Tus propias visitas como administración no cuentan.
 
+## Avisos por correo (parques nuevos y entrenadores)
+
+Te llega un correo cada vez que alguien sube un parque (queda pendiente de revisar) o se inscribe un entrenador. Usa [Resend](https://resend.com) (gratis hasta 3.000 correos al mes) y una Edge Function de Supabase. Ninguna clave queda en este repositorio.
+
+1. **Resend**: crea una cuenta en https://resend.com **con el correo donde quieres recibir los avisos** (sin dominio propio, Resend solo deja enviar a ese correo). Luego **API Keys → Create API Key** (permiso *Sending access*) y copia la clave `re_...`.
+2. **Supabase → Edge Functions → Deploy a new function → Via Editor**. Nombre: `avisar`. Borra el ejemplo, pega [`supabase/functions/avisar/index.ts`](supabase/functions/avisar/index.ts) y pulsa **Deploy function**.
+3. En la función `avisar` → **Details** (o Settings): desactiva **Enforce JWT verification / Verify JWT** y guarda. La función se protege sola: solo avisa una vez por cada parque o entrenador real.
+4. **Edge Functions → Secrets → Add new secret**: `RESEND_API_KEY` = la clave `re_...`, y `AVISO_EMAIL` = tu correo (el mismo de Resend).
+5. **SQL Editor → New query** → pega [`supabase/avisos.sql`](supabase/avisos.sql) → **Run**.
+6. Prueba: sube un parque desde el celular sin entrar como admin. El correo llega en segundos (revisa spam la primera vez). Si no llega, mira **Edge Functions → avisar → Logs**.
+
+Más adelante, para enviar desde `avisos@mapacalistenia.cl` y a más de un correo: verifica el dominio en Resend (**Domains → Add domain**, agrega los registros DNS que te da) y crea el secret `AVISO_DESDE` = `Mapa Calistenia <avisos@mapacalistenia.cl>`. `AVISO_EMAIL` acepta varios correos separados por coma solo si el dominio está verificado.
+
 ## Moderación
 
 Desde el panel de Supabase (Table Editor → `parques`) puedes borrar cualquier parque. Las fotos están en Storage → `fotos`.
