@@ -673,6 +673,8 @@ const DICT={en:{
 }};
 // Comunidad: check-ins, juntadas, retos, insignias, tienda
 Object.assign(DICT.en,{
+"Ir al inicio": "Go to home",
+"Volver arriba": "Back to top",
 "Retos": "Challenges",
 "Tu racha": "Your streak",
 "Tienda": "Shop",
@@ -843,6 +845,8 @@ Object.assign(DICT.en,{
 "Mejor agarre en la barra, sobre todo con calor.": "Better grip on the bar, especially in the heat."
 });
 Object.assign(DICT.pt,{
+"Ir al inicio": "Ir para o início",
+"Volver arriba": "Voltar ao topo",
 "Retos": "Desafios",
 "Tu racha": "Sua sequência",
 "Tienda": "Loja",

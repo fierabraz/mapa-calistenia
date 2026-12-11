@@ -1481,6 +1481,20 @@ grab.addEventListener("keydown",e=>{if(e.key==="ArrowUp"){e.preventDefault();set
 grab.setAttribute("aria-label",t("Subir o bajar el panel"));
 setSheet("mid");
 $("#adminBtn").addEventListener("click",openAdmin);
+/* Volver al inicio: el logo lleva a la lista de parques (arriba del todo) y el botón ↑ aparece al bajar en el panel. */
+function goHome(){
+  hoverPop.remove();
+  if(S.view!=="lista")backToList();else setSheet("mid");
+  S.q="";S.geoMsg="";renderList();panel.scrollTo({top:0,behavior:"smooth"});
+  if(S.myPos)fitNear();
+}
+$("#home").setAttribute("aria-label",t("Ir al inicio"));
+$("#home").addEventListener("click",e=>{e.preventDefault();goHome()});
+const topBtn=document.createElement("button");topBtn.type="button";topBtn.className="totop";topBtn.hidden=true;topBtn.textContent="↑";
+topBtn.setAttribute("aria-label",t("Volver arriba"));topBtn.title=t("Volver arriba");
+sheet.appendChild(topBtn);
+topBtn.addEventListener("click",()=>panel.scrollTo({top:0,behavior:"smooth"}));
+panel.addEventListener("scroll",()=>{topBtn.hidden=panel.scrollTop<400},{passive:true});
 
 /* =====================================================================
    App instalable (PWA) y uso sin conexión
