@@ -594,7 +594,7 @@ function renderDetail(){
       <a class="btn" href="${osm}" target="_blank" rel="noopener">OpenStreetMap</a>
       <button class="btn" type="button" id="copyll">${t("Copiar coordenadas")}</button>
     </div>
-    ${(mine||API.admin)?`<div class="row" id="delrow"><button class="btn danger ghost" type="button" id="del">${t("Borrar este parque")}</button></div>`:""}`;
+    ${(API.admin||(API.demo&&mine))?`<div class="row" id="delrow"><button class="btn danger ghost" type="button" id="del">${t("Borrar este parque")}</button></div>`:""}`;
   }
   panel.innerHTML=`<div class="view">
     <button class="back" type="button" id="back">← ${t("Todos los parques")}</button>
