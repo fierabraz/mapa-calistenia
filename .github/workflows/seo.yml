@@ -1,0 +1,38 @@
+# Cada día (y en cada cambio de main) genera las páginas de parques, ciudades y países para Google
+# a partir de los parques aprobados en Supabase, y publica el resultado.
+name: Páginas para Google
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 7 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: seo
+  cancel-in-progress: false
+jobs:
+  generar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generar páginas
+        run: python3 seo/generar.py
+      - name: Guardar y publicar si cambió algo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A
+          # El sitemap cambia de fecha cada día: solo se publica si cambió algo más.
+          if git diff --cached --quiet -- . ':(exclude)sitemap.xml'; then echo "Sin cambios"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Páginas para Google actualizadas"
+          git push
+          # Los push hechos con este token no siempre vuelven a publicar GitHub Pages: se pide a mano.
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" || true

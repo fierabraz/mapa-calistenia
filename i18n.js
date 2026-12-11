@@ -672,11 +672,19 @@ const DICT={en:{
 "Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Seu perfil está inativo: a assinatura venceu em {d}, então ele não aparece no mapa. Seus dados continuam salvos; pague a mensalidade e você volta a aparecer na hora."
 }};
 const LANGS=["es","en","pt"];
+// Cada idioma tiene su dirección (/, /en/, /pt/) para que Google indexe los tres. La página fija el idioma
+// con <html data-page-lang>; si la persona eligió otro idioma antes, se le lleva a esa dirección.
+const PAGE=document.documentElement.getAttribute("data-page-lang");
+const ROOT=location.pathname.replace(/index\.html$/,"").replace(/(en|pt)\/$/,"");
+const urlFor=l=>ROOT+(l==="es"?"":l+"/")+location.search+location.hash;
+function stored(){try{const s=localStorage.getItem("mapa-calistenia-lang");if(LANGS.includes(s))return s}catch(e){}return null}
 function detect(){
-  try{const s=localStorage.getItem("mapa-calistenia-lang");if(LANGS.includes(s))return s}catch(e){}
+  if(LANGS.includes(PAGE))return PAGE;
+  const s=stored();if(s)return s;
   for(const l of (navigator.languages||[navigator.language||"es"])){const b=String(l).slice(0,2).toLowerCase();if(LANGS.includes(b))return b}
   return "en";
 }
+if(LANGS.includes(PAGE)){const s=stored();if(s&&s!==PAGE&&/^https?:$/.test(location.protocol)){location.replace(urlFor(s))}}
 const lang=detect();
 document.documentElement.lang=lang;
 function t(key,vars){
@@ -684,6 +692,6 @@ function t(key,vars){
   if(vars)s=s.replace(/\{(\w+)\}/g,(m,k)=>vars[k]!==undefined?vars[k]:m);
   return s;
 }
-function setLang(l){try{localStorage.setItem("mapa-calistenia-lang",l)}catch(e){}location.reload()}
-window.I18N={t,lang,setLang,LANGS};
+function setLang(l){try{localStorage.setItem("mapa-calistenia-lang",l)}catch(e){}if(LANGS.includes(PAGE))location.href=urlFor(l);else location.reload()}
+window.I18N={t,lang,setLang,LANGS,root:ROOT};
 })();
