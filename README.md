@@ -8,6 +8,8 @@ Mapa colaborativo e internacional de parques de calistenia y street workout: cua
 - **Filtros** por equipamiento, servicios y valoración mínima.
 - **Rutinas sugeridas** (principiante, intermedio, avanzado) según el equipamiento de cada parque.
 - **Comentarios y avisos** de parque dañado o cerrado.
+- **Comunidad**: check-ins con rachas y ranking por parque, juntadas, retos con video, insignias por subir parques y los 3 parques más cercanos al abrir (ver más abajo).
+- **Tienda de afiliados** con equipamiento para entrenar.
 - **Moderación**: los parques nuevos quedan pendientes hasta que un administrador los aprueba. Panel en `#admin`.
 - **App instalable (PWA)** que abre sin conexión con los últimos parques, mapas y fotos vistos.
 - **Enlace directo** a cada parque (`…/#p-<id>`) y botón Compartir.
@@ -44,6 +46,30 @@ Mientras `config.js` esté vacío, la web funciona en **modo demostración** (lo
 Para moderar, abre la web, baja hasta **Acceso de moderación** (o ve a `…/#admin`) y entra con tu email y contraseña. Verás los parques pendientes y los avisos abiertos.
 
 Reglas que aplica la base de datos: cualquiera ve los parques aprobados, las valoraciones y los comentarios; para crear hace falta sesión (anónima vale); los parques nuevos entran como pendientes y solo los ve quien los creó hasta que un admin los aprueba; cada cuenta borra solo lo suyo y el admin puede borrar todo; una valoración por persona y parque; máximo 5 fotos de 3 MB; máximo 20 parques y 30 comentarios por cuenta y día.
+
+## Comunidad: check-ins, juntadas, retos e insignias
+
+Funciones para que la gente vuelva y traiga a otros. Para activarlas: **SQL Editor → New query** → pega [`supabase/comunidad.sql`](supabase/comunidad.sql) → **Run**. Mientras no lo ejecutes, estas secciones no se muestran (en `#admin` sale un aviso).
+
+- **Check-ins y rachas**: en la ficha de cada parque, "Entrené aquí hoy". Solo funciona estando en el parque (la base de datos comprueba que la persona está a menos de 1 km; la ubicación no se guarda). Cada día seguido suma a la racha. La pestaña **Ranking** del parque muestra a los más constantes de los últimos 30 días.
+- **Juntadas**: pestaña **Juntadas** de cada parque. Cualquiera crea una ("Sábado 10:00, dominadas") y otros pulsan **Voy**. El botón **Invitar** comparte el enlace por WhatsApp. En la lista principal salen las próximas juntadas cerca.
+- **Retos con video** (`#retos`): dominadas, fondos, flexiones, muscle-ups, L-sit y parada de manos. Cada marca lleva el enlace a un video de Instagram, TikTok o YouTube. Ranking del parque, por país y del mundo, y botón para compartir la marca.
+- **Apodos**: lo único que sale en los rankings. Cada persona lo pone en `#perfil`, donde también ve su racha, sus insignias y sus marcas.
+- **Insignias por subir parques**: Explorador (1 parque aprobado), Cartógrafo (5) y Leyenda del mapa (15). En la lista sale "Chile tiene N parques en el mapa, ¡agrega el tuyo!" con quien más ha subido en ese país.
+- **Parque cerca de mí**: si la persona ya dio permiso de ubicación, al abrir la web se muestran sus 3 parques más cercanos con el botón **Ruta**. Si no, un botón lo pide.
+
+Moderar: tú (admin) puedes borrar cualquier juntada o marca desde la misma web (botón Borrar o ×). Un apodo ofensivo se cambia en Supabase → Table Editor → `atletas`. Límites por cuenta y día: 10 check-ins, 5 juntadas y 10 marcas.
+
+## Tienda de afiliados
+
+La sección **Tienda** (`#tienda`) recomienda barra de puerta, anillas, bandas elásticas, paralelas cortas, chaleco con peso y magnesio. Los productos están en `config.js` → `tienda.productos`.
+
+Para cobrar comisión, cambia cada `url` por tu enlace de afiliado:
+1. Inscríbete en el programa de afiliados de Mercado Libre: https://www.mercadolibre.cl/l/afiliados
+2. Con tu cuenta abierta, busca el producto (o la búsqueda) en Mercado Libre y usa **Compartir → Generar enlace** de la barra de afiliados.
+3. Pega ese enlace en `url` del producto en `config.js` y haz commit.
+
+Mientras no los cambies, los enlaces llevan a la búsqueda normal de Mercado Libre Chile (no generan comisión). Para esconder la tienda, deja `productos: []`.
 
 ## Entrenadores (suscripción mensual)
 

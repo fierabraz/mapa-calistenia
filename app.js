@@ -40,7 +40,10 @@ const ICONS={
   pin:["M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z","M14.5 9.5a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"],
   nav:["M3 11l18-8-8 18-2-8z"],
   share:["M4 12v7h16v-7M12 3v12M7 8l5-5 5 5"],
-  locate:["M12 2v3M12 19v3M2 12h3M19 12h3","M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0z"]
+  locate:["M12 2v3M12 19v3M2 12h3M19 12h3","M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0z"],
+  liga:["M4 12c0-3.3 3.6-6 8-6s8 2.7 8 6-3.6 6-8 6-8-2.7-8-6z","M7 12c0-1.7 2.2-3 5-3s5 1.3 5 3-2.2 3-5 3-5-1.3-5-3z"],
+  pesa:["M9 7a3 3 0 0 1 6 0","M7 9h10l1.5 11h-13z"],
+  mano:["M7 11V5.5a1.5 1.5 0 0 1 3 0V11M10 10V4.5a1.5 1.5 0 0 1 3 0V10M13 10V5.5a1.5 1.5 0 0 1 3 0V12M16 9.5a1.5 1.5 0 0 1 3 0V14a7 7 0 0 1-7 7h-1a6 6 0 0 1-5-2.7L4 15.5a1.5 1.5 0 0 1 2.5-1.7L7 14.5"]
 };
 const EQ_ICON={"barra-alta":"barras","muscle-up":"barras","barras-bajas":"barras","pasamanos":"escalera","espalderas":"escalera","paralelas":"paralelas","fondos":"paralelas","anillas":"anillas","banco":"banco","caucho":"suelo"};
 const svgI=(k,sz=18)=>`<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[k].map(d=>`<path d="${d}"/>`).join("")}</svg>`;
@@ -124,6 +127,28 @@ function SupabaseBackend(){
     return fromTr(chk(await sb.from("entrenadores").update(row).eq("id",id).select().single()))};
   B.deleteTrainer=async tr=>{const {error,count}=await sb.from("entrenadores").delete({count:"exact"}).eq("id",tr.id);
     if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"});if(tr.foto)sb.storage.from("fotos").remove([tr.foto])};
+  // Comunidad (supabase/comunidad.sql): apodos, check-ins, juntadas y retos con video.
+  B.loadAtletas=async()=>chk(await sb.from("atletas").select("usuario,apodo").limit(50000));
+  B.saveApodo=async apodo=>{const me=await ensureUser();chk(await sb.from("atletas").upsert({usuario:me,apodo},{onConflict:"usuario"}));return me};
+  B.checkin=async(parque,dia,lat,lng)=>{await ensureUser();chk(await sb.rpc("hacer_checkin",{p_parque:parque,p_dia:dia,p_lat:lat,p_lng:lng}))};
+  B.myCheckins=async()=>B.me?chk(await sb.from("checkins").select("parque,dia").eq("usuario",B.me).order("dia",{ascending:false}).limit(3000)):[];
+  B.parkCheckins=async(parque,desde)=>chk(await sb.from("checkins").select("usuario,dia").eq("parque",parque).gte("dia",desde).limit(20000));
+  const fromJ=r=>({id:r.id,parque:r.parque,usuario:r.usuario,titulo:r.titulo,cuando:Date.parse(r.cuando)||0,nota:r.nota||"",asistentes:(r.juntada_asistentes||[]).map(a=>a.usuario)});
+  B.loadJuntadas=async()=>chk(await sb.from("juntadas").select("*,juntada_asistentes(usuario)").gte("cuando",new Date(Date.now()-3*3600e3).toISOString()).order("cuando").limit(3000)).map(fromJ);
+  B.addJuntada=async d=>{
+    const me=await ensureUser();
+    const r=chk(await sb.from("juntadas").insert({parque:d.parque,titulo:d.titulo,cuando:new Date(d.cuando).toISOString(),nota:d.nota}).select().single());
+    await sb.from("juntada_asistentes").insert({juntada:r.id});
+    return fromJ({...r,juntada_asistentes:[{usuario:me}]});
+  };
+  B.joinJuntada=async id=>{await ensureUser();chk(await sb.from("juntada_asistentes").insert({juntada:id}))};
+  B.leaveJuntada=async id=>{chk(await sb.from("juntada_asistentes").delete().eq("juntada",id).eq("usuario",B.me))};
+  const delOne=async(tabla,id)=>{const {error,count}=await sb.from(tabla).delete({count:"exact"}).eq("id",id);if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"})};
+  B.deleteJuntada=id=>delOne("juntadas",id);
+  const fromM=r=>({id:r.id,reto:r.reto,parque:r.parque,usuario:r.usuario,valor:r.valor,video:r.video,creado:Date.parse(r.creado)||0});
+  B.loadMarcas=async()=>chk(await sb.from("marcas").select("*").order("valor",{ascending:false}).limit(20000)).map(fromM);
+  B.addMarca=async d=>{await ensureUser();return fromM(chk(await sb.from("marcas").insert({reto:d.reto,parque:d.parque,valor:d.valor,video:d.video}).select().single()))};
+  B.deleteMarca=id=>delOne("marcas",id);
   return B;
 }
 
@@ -162,6 +187,23 @@ function DemoBackend(){
     db[B.me]=tr;writeT(db);return tr;
   };
   B.deleteTrainer=async tr=>{const db=readT();delete db[tr.usuario];writeT(db)};
+  // Comunidad en modo demostración: todo en este navegador.
+  const CK=K+"-comunidad";
+  const readC=()=>{try{const d=JSON.parse(localStorage.getItem(CK))||{};return{atletas:d.atletas||{},checkins:d.checkins||[],juntadas:d.juntadas||[],marcas:d.marcas||[]}}catch(e){return{atletas:{},checkins:[],juntadas:[],marcas:[]}}};
+  const writeC=d=>{try{localStorage.setItem(CK,JSON.stringify(d))}catch(e){throw Object.assign(new Error("full"),{code:"quota"})}};
+  B.loadAtletas=async()=>Object.entries(readC().atletas).map(([usuario,apodo])=>({usuario,apodo}));
+  B.saveApodo=async apodo=>{const d=readC();if(Object.entries(d.atletas).some(([u,a])=>u!==B.me&&a.toLowerCase()===apodo.toLowerCase()))throw new Error("duplicate");d.atletas[B.me]=apodo;writeC(d);return B.me};
+  B.checkin=async(parque,dia)=>{const d=readC();if(!d.checkins.some(c=>c.parque===parque&&c.usuario===B.me&&c.dia===dia))d.checkins.push({parque,usuario:B.me,dia});writeC(d)};
+  B.myCheckins=async()=>readC().checkins.filter(c=>c.usuario===B.me);
+  B.parkCheckins=async(parque,desde)=>readC().checkins.filter(c=>c.parque===parque&&c.dia>=desde);
+  B.loadJuntadas=async()=>readC().juntadas.filter(j=>j.cuando>Date.now()-3*3600e3).sort((a,b)=>a.cuando-b.cuando);
+  B.addJuntada=async x=>{const d=readC();const j={id:uuid(),usuario:B.me,asistentes:[B.me],...x};d.juntadas.push(j);writeC(d);return j};
+  B.joinJuntada=async id=>{const d=readC();d.juntadas.forEach(j=>{if(j.id===id&&!j.asistentes.includes(B.me))j.asistentes.push(B.me)});writeC(d)};
+  B.leaveJuntada=async id=>{const d=readC();d.juntadas.forEach(j=>{if(j.id===id)j.asistentes=j.asistentes.filter(u=>u!==B.me)});writeC(d)};
+  B.deleteJuntada=async id=>{const d=readC();d.juntadas=d.juntadas.filter(j=>j.id!==id);writeC(d)};
+  B.loadMarcas=async()=>readC().marcas;
+  B.addMarca=async x=>{const d=readC();const m={id:uuid(),usuario:B.me,creado:Date.now(),...x};d.marcas.push(m);writeC(d);return m};
+  B.deleteMarca=async id=>{const d=readC();d.marcas=d.marcas.filter(m=>m.id!==id);writeC(d)};
   return B;
 }
 
@@ -222,7 +264,8 @@ function rutinas(equip){
    Estado
    ===================================================================== */
 const S={parks:new Map(),ratings:[],reports:[],comments:{},loaded:false,offline:false,error:null,view:"lista",sel:null,q:"",filters:new Set(),minStars:0,sort:"cerca",
-  draft:null,myPos:null,geoMsg:"",tab:"info",filtersOpen:false,trainers:[],allTr:[],mine:undefined,trParks:[],trQ:""};
+  draft:null,myPos:null,geoMsg:"",tab:"info",filtersOpen:false,trainers:[],allTr:[],mine:undefined,trParks:[],trQ:"",
+  atletas:new Map(),myCk:[],juntadas:[],marcas:null,marcasErr:false,parkCk:{},comOff:false,reto:"dominadas",retoScope:"",retoPark:null,retoOk:null,apodoAsk:null};
 const TRCFG=CFG.entrenadores||{};
 const trainersFor=id=>S.trainers.filter(x=>(x.parques||[]).includes(id));
 
@@ -385,7 +428,8 @@ function render(){
   const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;
   const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=t("Moderar")+(pend?" ("+pend+")":"");
   syncMap();
-  if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else if(S.view==="entrenador")renderTrainer();else renderList();
+  if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else if(S.view==="entrenador")renderTrainer();
+  else if(S.view==="retos")renderRetos();else if(S.view==="perfil")renderPerfil();else if(S.view==="tienda")renderTienda();else renderList();
 }
 const demoBanner=()=>API.demo?`<div class="banner"><b>${t("Modo demostración.")}</b> ${t("Esta web aún no está conectada a la base de datos pública: los parques que añadas se guardan solo en este navegador.")}</div>`:"";
 const offlineBanner=()=>S.offline?`<div class="banner">${t("Sin conexión: estás viendo los últimos parques guardados en este dispositivo.")}</div>`:"";
@@ -419,6 +463,8 @@ function renderList(){
     ${demoBanner()}${offlineBanner()}
     <div class="search"><input type="search" id="q" placeholder="${esc(t("Buscar parque, ciudad o país"))}" value="${esc(S.q)}" aria-label="${esc(t("Buscar parques"))}" enterkeyhint="search"><button class="btn" type="button" id="near">${svgI("locate",16)} ${t("Cerca de mí")}</button></div>
     <div class="note" id="geoNote"${S.geoMsg?"":" hidden"}>${esc(S.geoMsg)}</div>
+    ${navRow()}
+    ${q||nf?"":nearCard()+juntadasCerca()}
     <details class="filters" id="filters"${nf||S.filtersOpen?" open":""}><summary>${t("Filtros")}${nf?` (${nf})`:""}</summary>
       <div class="fgroup"><span class="flabel">${t("Valoración mínima")}</span>
         <div class="chips">${[[0,t("Cualquiera")],[3,"★ 3+"],[4,"★ 4+"],[4.5,"★ "+fmtAvg(4.5)+"+"]].map(([v,l])=>`<button type="button" class="chip" data-stars="${v}" aria-pressed="${S.minStars===v}">${esc(l)}</button>`).join("")}</div></div>
@@ -429,6 +475,7 @@ function renderList(){
     <div class="sortrow"><span class="muted">${S.loaded?t("{a} de {b}",{a:arr.length,b:S.parks.size}):""}</span>
       <label>${t("Ordenar:")} <select id="sort"><option value="cerca"${S.sort==="cerca"?" selected":""}>${S.myPos?t("Más cerca de ti"):t("Cerca del centro del mapa")}</option><option value="valorados"${S.sort==="valorados"?" selected":""}>${t("Mejor valorados")}</option><option value="recientes"${S.sort==="recientes"?" selected":""}>${t("Más recientes")}</option></select></label></div>
     ${body}
+    ${q||nf?"":countryCta()}
     <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
     </div>`;
@@ -447,13 +494,25 @@ function renderList(){
   const rt=panel.querySelector('[data-act="retry"]');rt&&rt.addEventListener("click",load);
   const al=$("#adminLink");al&&al.addEventListener("click",e=>{e.preventDefault();openAdmin()});
   const tl=$("#trLink");tl&&tl.addEventListener("click",()=>openTrainer());
+  const on=(sel,fn)=>{const el=$(sel);el&&el.addEventListener("click",fn)};
+  on("#near3",nearMe);on("#goRetos",()=>openRetos());on("#goPerfil",openPerfil);on("#goTienda",openTienda);
+  on("#ctryAdd",startNew);on("#ctryRank",()=>openRetos("parques"));
+  panel.querySelectorAll("[data-id3]").forEach(b=>b.addEventListener("click",()=>openPark(b.dataset.id3)));
+  panel.querySelectorAll("[data-jopen]").forEach(b=>{const go=()=>{openPark(b.dataset.jopen);S.tab="juntadas";renderDetail()};b.addEventListener("click",go);b.addEventListener("keydown",e=>{if(e.key==="Enter")go()})});
+}
+function navRow(){
+  const st=comOn()?streak():null,shop=shopItems().length;
+  if(!st&&!shop)return "";
+  return `<div class="navrow">${st?`<button class="navb" type="button" id="goRetos">🏆 <span>${t("Retos")}</span></button>
+    <button class="navb" type="button" id="goPerfil">🔥 <span>${st.cur?esc(t(st.cur===1?"{n} día":"{n} días",{n:st.cur})):t("Tu racha")}</span></button>`:""}
+    ${shop?`<button class="navb" type="button" id="goTienda">🛒 <span>${t("Tienda")}</span></button>`:""}</div>`;
 }
 function nearMe(){
   if(!navigator.geolocation){S.geoMsg=t("Este navegador no permite compartir la ubicación.");renderList();return}
   S.geoMsg=t("Buscando tu ubicación…");renderList();
   navigator.geolocation.getCurrentPosition(pos=>{
     S.myPos={lat:pos.coords.latitude,lng:pos.coords.longitude};S.sort="cerca";S.geoMsg="";
-    map.flyTo({center:[S.myPos.lng,S.myPos.lat],zoom:13});renderList();
+    fitNear();renderList();
   },err=>{S.geoMsg=err&&err.code===1?t("No has dado permiso para usar tu ubicación. Puedes activarlo en los ajustes del navegador para esta web."):t("No se pudo obtener tu ubicación.");renderList()},
   {enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
@@ -494,13 +553,19 @@ function renderDetail(){
   const mine=p.creadoPor&&p.creadoPor===API.me;
   const dist=S.myPos?fmtKm(km(S.myPos,p)):"";
   const coms=S.comments[id];
-  const tabs=[["info",t("Ficha")],["rutinas",t("Rutinas")],["comentarios",t("Comentarios")+(coms&&coms.length?" ("+coms.length+")":"")]];
+  const nj=S.juntadas.filter(j=>j.parque===id).length;
+  const tabs=[["info",t("Ficha")]].concat(comOn()&&p.estado!=="pendiente"?[["juntadas",t("Juntadas")+(nj?" ("+nj+")":"")],["ranking",t("Ranking")]]:[])
+    .concat([["rutinas",t("Rutinas")],["comentarios",t("Comentarios")+(coms&&coms.length?" ("+coms.length+")":"")]]);
+  if(!tabs.some(x=>x[0]===S.tab))S.tab="info";
   let tabBody="";
-  if(S.tab==="rutinas"){
+  if(S.tab==="juntadas")tabBody=juntadasTab(id);
+  else if(S.tab==="ranking"){if(!(id in S.parkCk)){S.parkCk[id]=undefined;loadParkCk(id)}ensureMarcas();tabBody=rankingTab(id)}
+  else if(S.tab==="rutinas"){
     const rs=rutinas(p.equipamiento||[]);
     tabBody=`<p class="note" style="margin:0">${t("Circuitos pensados para el equipamiento de este parque. Calienta 5-10 minutos antes y ajusta las repeticiones a tu nivel.")}</p>
       ${rs[0].sinTraccion?`<div class="banner">${t("Este parque no tiene marcada ninguna barra para dominadas o remo, así que las rutinas usan sobre todo ejercicios de suelo.")}</div>`:""}
-      ${rs.map(x=>`<div class="routine"><h3>${esc(t(x.nombre))}</h3><p class="note">${esc(t(x.nota))}</p><ol>${x.ej.map(e=>`<li><span>${esc(t(e.t))}</span><span class="mono">${esc(t(e.d))}</span></li>`).join("")}</ol></div>`).join("")}`;
+      ${rs.map(x=>`<div class="routine"><h3>${esc(t(x.nombre))}</h3><p class="note">${esc(t(x.nota))}</p><ol>${x.ej.map(e=>`<li><span>${esc(t(e.t))}</span><span class="mono">${esc(t(e.d))}</span></li>`).join("")}</ol></div>`).join("")}
+      ${shopItems().length?`<p class="note" style="margin:0">🛒 ${t("¿Quieres entrenar también en casa?")} <a href="#tienda" id="goShop">${t("Mira barras, anillas y ligas")}</a></p>`:""}`;
   }else if(S.tab==="comentarios"){
     tabBody=`<form id="comForm" class="comform">
         <label class="f" for="comTipo">${t("¿Qué quieres contar?")}<select id="comTipo"><option value="comentario">${t("Un comentario")}</option><option value="danado">${t("Avisar: algo está dañado")}</option><option value="cerrado">${t("Avisar: el parque está cerrado")}</option></select></label>
@@ -544,11 +609,17 @@ function renderDetail(){
       <button class="btn" type="button" id="share">${svgI("share",16)} ${t("Compartir")}</button>
     </div>
     <a class="btn primary big" href="${dir}" target="_blank" rel="noopener">${svgI("nav",18)} ${t("Cómo llegar")}</a>
+    ${checkinBox(id,p)}
     <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button type="button" role="tab" class="tab" data-tab="${k}" aria-selected="${S.tab===k}">${esc(l)}</button>`).join("")}</div>
     ${tabBody}
   </div>`;
   $("#back").addEventListener("click",backToList);
-  panel.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{S.tab=b.dataset.tab;renderDetail()}));
+  panel.querySelectorAll("[data-tab]").forEach(b=>b.addEventListener("click",()=>{S.tab=b.dataset.tab;S.apodoAsk=null;if(S.tab==="ranking")delete S.parkCk[id];renderDetail()}));
+  const ckb=$("#ckBtn");ckb&&ckb.addEventListener("click",()=>doCheckin(id));
+  if(S.tab!=="juntadas")bindApodo(()=>renderDetail());
+  if(S.tab==="juntadas")bindJuntadas(id);
+  if(S.tab==="ranking"){const rh=$("#retoHere");rh&&rh.addEventListener("click",()=>openRetos(null,id));bindDelMarcas()}
+  const gs=$("#goShop");gs&&gs.addEventListener("click",e=>{e.preventDefault();openTienda()});
   const sa=$("#seeAlerts");sa&&sa.addEventListener("click",e=>{e.preventDefault();S.tab="comentarios";renderDetail()});
   const ap=$("#approve");ap&&ap.addEventListener("click",()=>approve(id,ap));
   $("#share").addEventListener("click",async e=>{const btn=e.currentTarget,url=parkUrl(id);
@@ -782,6 +853,430 @@ function bindAdminTrainers(){
 }
 
 /* =====================================================================
+   Comunidad: apodo, check-ins y rachas, juntadas, retos con video,
+   insignias por subir parques, parque cerca de mí y tienda
+   ===================================================================== */
+const RETOS=[["dominadas","Dominadas","Máximo de dominadas seguidas","reps"],["fondos","Fondos","Máximo de fondos en paralelas","reps"],
+  ["flexiones","Flexiones","Máximo de flexiones seguidas","reps"],["muscleups","Muscle-ups","Máximo de muscle-ups seguidos","reps"],
+  ["lsit","L-sit","L-sit más largo","seg"],["pino","Parada de manos","Parada de manos más larga","seg"]];
+const RETO_L=Object.fromEntries(RETOS.map(r=>[r[0],r]));
+const fmtVal=(reto,v)=>RETO_L[reto]&&RETO_L[reto][3]==="seg"?t("{n} s",{n:v}):t(v===1?"{n} repetición":"{n} repeticiones",{n:v});
+const VIDEO_RE=/^https:\/\/([a-z0-9-]+\.)*(instagram\.com|tiktok\.com|youtube\.com|youtu\.be)\/\S+$/i;
+const NIVELES=[[1,"🧭","Explorador","Subió su primer parque"],[5,"🗺️","Cartógrafo","Subió 5 parques"],[15,"🏛️","Leyenda del mapa","Subió 15 parques"]];
+const RACHAS=[[7,"🔥","Semana de fuego","7 días seguidos entrenando"],[30,"⚡","Mes de hierro","30 días seguidos entrenando"]];
+const CK_RADIO=0.5; // km: hay que estar a menos de esto del parque para el check-in (más el margen del GPS, hasta 1 km)
+const notReady=e=>/does not exist|schema cache|could not find|relation/i.test(String(e&&e.message||""));
+const comOn=()=>API.demo||!S.comOff;
+const shopItems=()=>((CFG.tienda||{}).productos||[]).filter(x=>x&&x.nombre&&/^https:\/\//.test(x.url||""));
+
+/* Apodos */
+const apodoOf=u=>S.atletas.get(u)||"";
+const myApodo=()=>API.me?apodoOf(API.me):"";
+const whoName=u=>u&&u===API.me?(apodoOf(u)||t("Tú")):(apodoOf(u)||t("Atleta anónimo"));
+function apodoForm(label){
+  return `<form class="apodo" id="apForm"><label class="f" for="apIn">${esc(label||t("¿Cómo te llamamos en los rankings?"))} <span class="hint">${t("Un apodo, sin datos personales.")}</span></label>
+    <div class="search"><input type="text" id="apIn" maxlength="24" value="${esc(myApodo())}" placeholder="${esc(t("Ej.: Tito Barras"))}" autocomplete="nickname"><button class="btn primary" type="submit">${t("Guardar")}</button></div>
+    <div class="note err" id="apErr" hidden></div></form>`;
+}
+function bindApodo(after){
+  const f=$("#apForm");if(!f)return;
+  f.addEventListener("submit",async e=>{
+    e.preventDefault();const v=$("#apIn").value.trim().replace(/\s+/g," "),er=$("#apErr");
+    const show=m=>{er.hidden=false;er.textContent=m};
+    if(v.length<2)return show(t("Escribe al menos 2 letras."));
+    try{const me=await API.saveApodo(v);S.atletas.set(me,v);after?after():render()}
+    catch(x){show(notReady(x)?t("Esta función aún no está activada en la base de datos."):/duplicate|unique/i.test(x&&x.message||"")?t("Ese apodo ya lo usa otra persona. Prueba con otro."):t("No se pudo guardar. Revisa la conexión."))}
+  });
+}
+
+/* Insignias por subir parques (solo cuentan los aprobados) */
+function aportes(cc){
+  const m=new Map();
+  for(const p of S.parks.values())if(p.estado!=="pendiente"&&p.creadoPor&&(!cc||parkCountry(p)===cc))m.set(p.creadoPor,(m.get(p.creadoPor)||0)+1);
+  return m;
+}
+function nivel(n){let b=null;for(const x of NIVELES)if(n>=x[0])b=x;return b}
+function badgeFor(u,ag){const n=ag.get(u)||0,b=nivel(n);return b?` <span class="badge" title="${esc(t(b[2])+" · "+nParks(n))}">${b[1]}</span>`:""}
+
+/* Países: el nombre que se guardó con cada parque (en cualquier idioma) se pasa a un código ISO para poder agrupar. */
+let REV=null;const ccMemo=new Map();
+function countryCode(name){
+  const n=normal(name).trim();if(!n)return "";
+  if(!REV){REV=new Map();const A="ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    const dns=["es","en","pt"].map(l=>{try{return new Intl.DisplayNames([l],{type:"region"})}catch(e){return null}}).filter(Boolean);
+    for(const a of A)for(const b of A){const c=a+b;for(const d of dns){let x;try{x=d.of(c)}catch(e){continue}if(x&&x!==c&&!REV.has(normal(x)))REV.set(normal(x),c)}}}
+  return REV.get(n)||"~"+n;
+}
+const parkCountry=p=>{const k=p.pais||"";if(!ccMemo.has(k))ccMemo.set(k,countryCode(k));return ccMemo.get(k)};
+function ctryName(c){
+  if(!c)return "";
+  if(c[0]==="~"){for(const p of S.parks.values())if(parkCountry(p)===c)return p.pais;return c.slice(1)}
+  try{return new Intl.DisplayNames([lang],{type:"region"}).of(c)}catch(e){return c}
+}
+function regionCode(){for(const l of (navigator.languages||[navigator.language||""])){const m=/-([A-Za-z]{2})$/.exec(l);if(m)return m[1].toUpperCase()}return ""}
+// El país de la persona: el del parque más cercano a ella (si está a menos de 150 km) o, si no, el de la configuración del teléfono.
+function myCountry(){
+  if(S.myPos){let best=null,bd=150;for(const p of S.parks.values()){if(!p.pais)continue;const d=km(S.myPos,p);if(d<bd){bd=d;best=p}}if(best)return parkCountry(best)}
+  return regionCode();
+}
+
+/* Parque cerca de mí */
+function nearest(n){
+  if(!S.myPos)return [];
+  return [...S.parks.entries()].filter(([,p])=>p.estado!=="pendiente").map(([id,p])=>({id,p,d:km(S.myPos,p)})).sort((a,b)=>a.d-b.d).slice(0,n);
+}
+function fitNear(){
+  if(!S.myPos)return;const arr=nearest(3);
+  if(!arr.length||arr[0].d>200){map.flyTo({center:[S.myPos.lng,S.myPos.lat],zoom:13});return}
+  const b=new maplibregl.LngLatBounds([S.myPos.lng,S.myPos.lat],[S.myPos.lng,S.myPos.lat]);arr.forEach(x=>b.extend([x.p.lng,x.p.lat]));
+  const pd=mapPad();for(const k in pd)pd[k]+=50;
+  map.fitBounds(b,{padding:pd,maxZoom:15});
+}
+// Si la persona ya dio permiso de ubicación antes, al abrir la web se muestran sus 3 parques más cercanos sin pedir nada.
+async function autoLocate(fit){
+  try{if(!navigator.geolocation||!navigator.permissions)return;const st=await navigator.permissions.query({name:"geolocation"});if(st.state!=="granted")return}catch(e){return}
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const first=!S.myPos;S.myPos={lat:pos.coords.latitude,lng:pos.coords.longitude};
+    if(first&&fit&&S.view==="lista"){S.sort="cerca";fitNear()}
+    if(S.view==="lista")renderList();
+  },()=>{},{enableHighAccuracy:false,timeout:15000,maximumAge:300000});
+}
+function nearCard(){
+  if(!S.loaded||!S.parks.size)return "";
+  if(!S.myPos)return `<div class="nearcard"><div><b>${t("¿Cuál es el parque más cercano?")}</b><br><span class="note">${t("Comparte tu ubicación y te mostramos los 3 más cercanos con la ruta para llegar.")}</span></div><button class="btn primary" type="button" id="near3">${svgI("locate",16)} ${t("Ver los más cercanos")}</button></div>`;
+  const arr=nearest(3);if(!arr.length)return "";
+  return `<div class="nearcard col"><h3>${t("Los 3 parques más cercanos")}</h3><ol class="near3">${arr.map(x=>`<li>
+    <button type="button" class="linkish" data-id3="${esc(x.id)}"><b>${esc(x.p.nombre)}</b><br><span class="note">${fmtKm(x.d)}${x.p.ciudad?" · "+esc(x.p.ciudad):""}</span></button>
+    <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${x.p.lat},${x.p.lng}" target="_blank" rel="noopener">${svgI("nav",16)} ${t("Ruta")}</a></li>`).join("")}</ol></div>`;
+}
+
+/* Invitar a subir parques: contador por país */
+function countryCta(){
+  if(!S.loaded)return "";
+  const c=myCountry();if(!c)return "";
+  const name=ctryName(c);if(!name)return "";
+  const n=[...S.parks.values()].filter(p=>p.estado!=="pendiente"&&parkCountry(p)===c).length;
+  const ag=aportes(c);let top=null;for(const [u,k] of ag)if(!top||k>top[1])top=[u,k];
+  return `<div class="ctry"><div class="cnum">${n}</div><div><b>${esc(n?t(n===1?"{c} tiene {n} parque en el mapa.":"{c} tiene {n} parques en el mapa.",{c:name,n}):t("Todavía no hay parques de {c} en el mapa.",{c:name}))}</b>
+    <br><span class="note">${n?t("¿Falta el tuyo? Agrégalo y gana insignias de explorador."):t("Sé la primera persona en agregar uno y gana la insignia de explorador.")}
+    ${top&&apodoOf(top[0])?" "+esc(t("Quien más ha subido: {a} ({n}).",{a:apodoOf(top[0]),n:top[1]})):""}</span>
+    <div class="row" style="margin-top:8px"><button class="btn primary" type="button" id="ctryAdd">${t("+ Agregar un parque")}</button>${comOn()?`<button class="btn" type="button" id="ctryRank">${t("Ver ranking")}</button>`:""}</div></div></div>`;
+}
+
+/* Check-ins y rachas */
+const prevDay=iso=>{const [y,m,d]=iso.split("-").map(Number);return isoDate(new Date(y,m-1,d-1))};
+function streak(){
+  const days=[...new Set(S.myCk.map(c=>c.dia))].sort();
+  if(!days.length)return{cur:0,best:0,total:0,parks:0};
+  const set=new Set(days);let best=1,run=1;
+  for(let i=1;i<days.length;i++){run=prevDay(days[i])===days[i-1]?run+1:1;if(run>best)best=run}
+  let cur=0,d=hoyISO();if(!set.has(d))d=prevDay(d);
+  while(set.has(d)){cur++;d=prevDay(d)}
+  return{cur,best,total:days.length,parks:new Set(S.myCk.map(c=>c.parque)).size};
+}
+function checkinBox(id,p){
+  if(!comOn()||p.estado==="pendiente")return "";
+  const done=S.myCk.some(c=>c.parque===id&&c.dia===hoyISO()),st=streak();
+  return `<div class="checkin">${done?`<div class="ckdone">✓ ${t("Hoy entrenaste aquí")}</div>`:`<button class="btn big ck" type="button" id="ckBtn">💪 ${t("Entrené aquí hoy")}</button>`}
+    <div class="note" id="ckMsg">${st.cur?"🔥 "+esc(t(st.cur===1?"Racha: {n} día":"Racha: {n} días",{n:st.cur}))+(st.best>st.cur?" · "+esc(t("Tu mejor racha: {n}",{n:st.best})):""):t("Marca cada día que entrenes para sumar días a tu racha y salir en el ranking del parque.")}</div>
+    ${done&&!myApodo()&&S.tab!=="juntadas"?apodoForm(t("Ponte un apodo para salir en el ranking de este parque")):""}</div>`;
+}
+function doCheckin(id){
+  const p=S.parks.get(id),btn=$("#ckBtn"),msg=$("#ckMsg");if(!p||!btn)return;
+  const label=btn.innerHTML;
+  const fail=m=>{btn.disabled=false;btn.innerHTML=label;msg.className="note err";msg.textContent=m};
+  if(!navigator.geolocation)return fail(t("Este navegador no permite compartir la ubicación."));
+  btn.disabled=true;btn.textContent=t("Comprobando que estás en el parque…");
+  navigator.geolocation.getCurrentPosition(async pos=>{
+    const c={lat:pos.coords.latitude,lng:pos.coords.longitude};S.myPos=c;
+    const d=km(c,p),lim=Math.min(1,CK_RADIO+Math.min(pos.coords.accuracy||0,500)/1000);
+    if(d>lim)return fail(t("Estás a {d} del parque. Para marcar el check-in tienes que estar en el parque.",{d:fmtKm(d)}));
+    try{
+      await API.checkin(id,hoyISO(),c.lat,c.lng);
+      S.myCk.push({parque:id,dia:hoyISO()});delete S.parkCk[id];
+      if(S.view==="detalle"&&S.sel===id){renderDetail();if(S.tab==="ranking")loadParkCk(id)}
+    }catch(e){const m=String(e&&e.message||"");
+      fail(notReady(e)?t("Los check-ins aún no están activados en la base de datos."):/lejos/i.test(m)?t("Estás demasiado lejos del parque."):/límite/i.test(m)?t("Ya marcaste muchos check-ins hoy."):t("No se pudo guardar. Revisa la conexión."))}
+  },err=>fail(err&&err.code===1?t("Para el check-in necesitamos tu ubicación (así sabemos que estás en el parque). Actívala en los ajustes del navegador para esta web."):t("No se pudo obtener tu ubicación.")),
+  {enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+}
+const hace30=()=>{const d=new Date();d.setDate(d.getDate()-30);return isoDate(d)};
+async function loadParkCk(id){
+  try{S.parkCk[id]=await API.parkCheckins(id,hace30())}catch(e){S.parkCk[id]=null}
+  if(S.view==="detalle"&&S.sel===id&&S.tab==="ranking")renderDetail();
+}
+let marcasLoading=false;
+async function ensureMarcas(){
+  if(S.marcas!==null||marcasLoading)return;marcasLoading=true;
+  try{S.marcas=await API.loadMarcas();S.marcasErr=false}catch(e){S.marcas=[];S.marcasErr=true}
+  marcasLoading=false;
+  if(["detalle","retos","perfil"].includes(S.view))render();
+}
+function bestPerUser(list){
+  const seen=new Set();
+  return list.slice().sort((a,b)=>b.valor-a.valor||a.creado-b.creado).filter(m=>{if(seen.has(m.usuario))return false;seen.add(m.usuario);return true});
+}
+// rows: {u, v (texto), sub?, video?, del? (id de marca)}
+function rankList(rows,ag){
+  return `<ol class="rank">${rows.map((r,i)=>`<li class="${r.u===API.me?"me":""}"><span class="pos">${i+1}</span>
+    <span class="who"><span>${esc(whoName(r.u))}${badgeFor(r.u,ag)}</span>${r.sub?`<span class="note">${esc(r.sub)}</span>`:""}</span>
+    <span class="val">${esc(r.v)}</span>
+    ${r.video?`<a class="vid" href="${esc(r.video)}" target="_blank" rel="noopener nofollow ugc">▶ ${t("Video")}</a>`:""}
+    ${r.del?`<button type="button" class="chipx" data-delm="${esc(r.del)}" aria-label="${esc(t("Borrar"))}">×</button>`:""}</li>`).join("")}</ol>`;
+}
+const canDelMarca=m=>API.admin||m.usuario===API.me;
+function bindDelMarcas(){
+  panel.querySelectorAll("[data-delm]").forEach(b=>b.addEventListener("click",async()=>{
+    if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Borrar?");return}
+    try{await API.deleteMarca(b.dataset.delm);S.marcas=(S.marcas||[]).filter(m=>m.id!==b.dataset.delm);render()}catch(e){flash(b,"!")}
+  }));
+}
+function rankingTab(id){
+  const ck=S.parkCk[id],ag=aportes();let rows;
+  if(ck===undefined)rows=`<p class="muted">${t("Cargando…")}</p>`;
+  else if(ck===null)rows=`<p class="muted">${t("No se pudo cargar el ranking.")}</p>`;
+  else{
+    const m=new Map();ck.forEach(c=>{if(!m.has(c.usuario))m.set(c.usuario,new Set());m.get(c.usuario).add(c.dia)});
+    const arr=[...m.entries()].map(([u,s])=>({u,n:s.size})).sort((a,b)=>b.n-a.n).slice(0,10);
+    const hoy=ck.filter(c=>c.dia===hoyISO()).length;
+    rows=`<p class="note" style="margin:4px 0 0">${hoy?esc(t(hoy===1?"Hoy entrenó aquí {n} persona.":"Hoy entrenaron aquí {n} personas.",{n:hoy})):t("Nadie ha marcado check-in hoy todavía.")}</p>`
+      +(arr.length?rankList(arr.map(x=>({u:x.u,v:t(x.n===1?"{n} día":"{n} días",{n:x.n})})),ag):`<p class="muted">${t("Sé la primera persona del ranking: marca tu check-in cuando entrenes aquí.")}</p>`);
+  }
+  let rec;
+  if(S.marcas===null)rec=`<p class="muted">${t("Cargando…")}</p>`;
+  else{
+    rec=RETOS.map(([k,short])=>{const top=bestPerUser(S.marcas.filter(m=>m.parque===id&&m.reto===k)).slice(0,3);
+      return top.length?`<div class="rec"><b>${esc(t(short))}</b>${rankList(top.map(m=>({u:m.usuario,v:fmtVal(k,m.valor),video:m.video,del:canDelMarca(m)?m.id:""})),ag)}</div>`:""}).join("")
+      ||`<p class="muted">${t("Este parque aún no tiene récords. ¡Pon el primero!")}</p>`;
+  }
+  return `<div><h3>${t("Los más constantes (últimos 30 días)")}</h3>${rows}</div>
+    <div><h3>${t("Récords del parque")}</h3>${rec}<button class="btn primary" type="button" id="retoHere" style="margin-top:10px">🏆 ${t("Subir mi marca en este parque")}</button></div>`;
+}
+
+/* Juntadas */
+const fmtWhen=ms=>{const d=new Date(ms);return d.toLocaleDateString(lang,{weekday:"long",day:"numeric",month:"long"})+" · "+d.toLocaleTimeString(lang,{hour:"2-digit",minute:"2-digit"})};
+function juntadaCard(j,inList){
+  const p=S.parks.get(j.parque),going=j.asistentes.includes(API.me),n=j.asistentes.length,can=API.admin||j.usuario===API.me;
+  const names=j.asistentes.slice(0,8).map(whoName).join(", ")+(n>8?"…":"");
+  return `<div class="junta"${inList?` data-jopen="${esc(j.parque)}" role="button" tabindex="0"`:""}><div class="jwhen">${esc(fmtWhen(j.cuando))}</div><b class="jtitle">${esc(j.titulo)}</b>
+    ${inList&&p?`<span class="note">${svgI("pin",13)} ${esc(p.nombre)}${S.myPos?" · "+fmtKm(km(S.myPos,p)):""}</span>`:""}
+    ${!inList&&j.nota?`<p class="note" style="margin:0;white-space:pre-line">${esc(j.nota)}</p>`:""}
+    <span class="note">${esc(t("Organiza {a}",{a:whoName(j.usuario)}))} · ${esc(t(n===1?"{n} va":"{n} van",{n}))}${!inList&&n?": "+esc(names):""}</span>
+    ${inList?"":`<div class="row"><button class="btn${going?"":" primary"}" type="button" data-jgo="${esc(j.id)}">${going?t("Ya no voy"):"✋ "+t("Voy")}</button>
+      <button class="btn" type="button" data-jshare="${esc(j.id)}">${svgI("share",16)} ${t("Invitar")}</button>
+      ${can?`<button class="btn danger ghost" type="button" data-jdel="${esc(j.id)}">${t("Borrar")}</button>`:""}</div>`}</div>`;
+}
+function juntadasTab(id){
+  const list=S.juntadas.filter(j=>j.parque===id).sort((a,b)=>a.cuando-b.cuando);
+  const hoy=hoyISO();
+  return `${S.apodoAsk?apodoForm(t("Ponte un apodo para anotarte (así el grupo sabe quién va)")):""}
+    ${list.length?`<div class="juntadas">${list.map(j=>juntadaCard(j,false)).join("")}</div>`:`<p class="muted" style="margin:0">${t("No hay juntadas programadas en este parque. ¡Arma la primera!")}</p>`}
+    <form class="jform" id="jForm" novalidate><h3>${t("Crear una juntada")}</h3>
+      <label class="f" for="jTit">${t("¿Qué van a entrenar?")}<input type="text" id="jTit" maxlength="80" placeholder="${esc(t("Ej.: Dominadas y fondos, todos los niveles"))}"></label>
+      <div class="row" style="flex-wrap:nowrap"><label class="f" for="jDia" style="flex:1;min-width:0">${t("Día")}<input type="date" id="jDia" min="${hoy}" value="${hoy}"></label>
+        <label class="f" for="jHora" style="flex:1;min-width:0">${t("Hora")}<input type="time" id="jHora" value="10:00"></label></div>
+      <label class="f" for="jNota">${t("Detalles")} <span class="hint">${t("Opcional: nivel, qué traer, cómo reconocer al grupo…")}</span><textarea id="jNota" maxlength="300"></textarea></label>
+      ${myApodo()?"":`<label class="f" for="jApodo">${t("Tu apodo")} <span class="hint">${t("Así te verá el grupo. Sin datos personales.")}</span><input type="text" id="jApodo" maxlength="24" autocomplete="nickname"></label>`}
+      <div class="err" id="jErr" hidden></div>
+      <button class="btn primary" type="submit" id="jSave">${t("Publicar juntada")}</button></form>`;
+}
+async function ensureApodoFrom(input){
+  if(myApodo())return true;
+  const v=(input&&input.value||"").trim().replace(/\s+/g," ");
+  if(v.length<2)throw Object.assign(new Error("apodo"),{code:"apodo"});
+  const me=await API.saveApodo(v);S.atletas.set(me,v);return true;
+}
+function bindJuntadas(id){
+  bindApodo(async()=>{const jid=S.apodoAsk;S.apodoAsk=null;if(jid)await toggleJunta(jid);else renderDetail()});
+  panel.querySelectorAll("[data-jgo]").forEach(b=>b.addEventListener("click",()=>toggleJunta(b.dataset.jgo,b)));
+  panel.querySelectorAll("[data-jshare]").forEach(b=>b.addEventListener("click",()=>shareJunta(b.dataset.jshare,b)));
+  panel.querySelectorAll("[data-jdel]").forEach(b=>b.addEventListener("click",async()=>{
+    if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}
+    try{await API.deleteJuntada(b.dataset.jdel);S.juntadas=S.juntadas.filter(j=>j.id!==b.dataset.jdel);renderDetail()}catch(e){flash(b,t("No se pudo borrar"))}
+  }));
+  const f=$("#jForm");if(!f)return;
+  f.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const er=$("#jErr"),btn=$("#jSave");const fail=m=>{er.hidden=false;er.textContent=m;btn.disabled=false};
+    er.hidden=true;
+    const titulo=$("#jTit").value.trim(),dia=$("#jDia").value,hora=$("#jHora").value||"10:00",nota=$("#jNota").value.trim();
+    if(titulo.length<2)return fail(t("Escribe qué van a entrenar."));
+    const [y,mo,d]=String(dia).split("-").map(Number),[hh,mm]=hora.split(":").map(Number);
+    const cuando=new Date(y,mo-1,d,hh,mm).getTime();
+    if(!dia||isNaN(cuando))return fail(t("Elige el día y la hora."));
+    if(cuando<Date.now()-5*60e3)return fail(t("La fecha ya pasó. Elige un día y hora que vengan."));
+    if(cuando>Date.now()+89*86400e3)return fail(t("Solo se pueden crear juntadas para los próximos 3 meses."));
+    btn.disabled=true;
+    try{
+      await ensureApodoFrom($("#jApodo"));
+      const j=await API.addJuntada({parque:id,titulo,cuando,nota});
+      S.juntadas.push(j);renderDetail();
+    }catch(x){const m=String(x&&x.message||"");
+      fail(x&&x.code==="apodo"?t("Escribe tu apodo (al menos 2 letras)."):/duplicate|unique/i.test(m)?t("Ese apodo ya lo usa otra persona. Prueba con otro."):notReady(x)?t("Las juntadas aún no están activadas en la base de datos."):/row-level/i.test(m)?t("Has creado muchas juntadas hoy. Inténtalo mañana."):t("No se pudo guardar. Revisa la conexión."))}
+  });
+}
+async function toggleJunta(jid,btn){
+  const j=S.juntadas.find(x=>x.id===jid);if(!j)return;
+  const going=j.asistentes.includes(API.me);
+  if(!going&&!myApodo()){S.apodoAsk=jid;renderDetail();const i=$("#apIn");if(i)i.focus();return}
+  try{
+    if(going){await API.leaveJuntada(jid);j.asistentes=j.asistentes.filter(u=>u!==API.me)}
+    else{await API.joinJuntada(jid);j.asistentes.push(API.me)}
+    renderDetail();
+  }catch(e){if(btn)flash(btn,t("No se pudo guardar"));else renderDetail()}
+}
+async function shareJunta(jid,btn){
+  const j=S.juntadas.find(x=>x.id===jid),p=j&&S.parks.get(j.parque);if(!j||!p)return;
+  const url=parkUrl(j.parque)+"/juntadas";
+  const text=t("Juntada de calistenia: {t}. {w} en {p}. ¿Vienes?",{t:j.titulo,w:fmtWhen(j.cuando),p:p.nombre});
+  if(navigator.share){try{await navigator.share({title:j.titulo+" · Mapa Calistenia",text,url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  copy(text+" "+url,btn,t("Enlace copiado"));
+}
+function juntadasCerca(){
+  if(!comOn())return "";
+  const ref=S.myPos||(()=>{const c=map.getCenter();return{lat:c.lat,lng:c.lng}})();
+  const arr=S.juntadas.filter(j=>j.cuando>Date.now()-3600e3&&S.parks.has(j.parque)&&km(ref,S.parks.get(j.parque))<60).sort((a,b)=>a.cuando-b.cuando).slice(0,3);
+  if(!arr.length)return "";
+  return `<div class="jnear"><h3>${t("Próximas juntadas cerca")}</h3>${arr.map(j=>juntadaCard(j,true)).join("")}</div>`;
+}
+
+/* Retos y rankings */
+function openRetos(reto,parkId){
+  S.view="retos";S.sel=null;clearDraft();S.retoOk=null;
+  if(reto)S.reto=reto;
+  if(parkId){S.retoPark=parkId;S.retoScope="p:"+parkId}
+  else if(!S.retoScope||S.retoScope.startsWith("p:")){const c=myCountry();S.retoScope=c&&[...S.parks.values()].some(p=>parkCountry(p)===c)?"c:"+c:"mundo"}
+  setSheet("full");render();panel.scrollTop=0;ensureMarcas();
+}
+function retoParkOptions(){
+  const ref=S.myPos||(()=>{const c=map.getCenter();return{lat:c.lat,lng:c.lng}})();
+  const arr=[...S.parks.entries()].filter(([,p])=>p.estado!=="pendiente").map(([id,p])=>({id,p,d:km(ref,p)})).sort((a,b)=>a.d-b.d).slice(0,60);
+  if(S.retoPark&&!arr.some(x=>x.id===S.retoPark)&&S.parks.has(S.retoPark))arr.unshift({id:S.retoPark,p:S.parks.get(S.retoPark),d:km(ref,S.parks.get(S.retoPark))});
+  return arr.map(x=>`<option value="${esc(x.id)}"${x.id===S.retoPark?" selected":""}>${esc(x.p.nombre)}${x.p.ciudad?" · "+esc(x.p.ciudad):""} (${fmtKm(x.d)})</option>`).join("");
+}
+function renderRetos(){
+  setHash("#retos");
+  const ag=aportes();
+  const counts=new Map();for(const p of S.parks.values())if(p.estado!=="pendiente"){const c=parkCountry(p);if(c)counts.set(c,(counts.get(c)||0)+1)}
+  const ctries=[...counts.entries()].sort((a,b)=>b[1]-a[1]||ctryName(a[0]).localeCompare(ctryName(b[0])));
+  const rp=S.retoPark&&S.parks.get(S.retoPark);
+  if(S.retoScope.startsWith("p:")&&!rp)S.retoScope="mundo";
+  const inScope=(id,p)=>!p?false:S.retoScope==="mundo"?true:S.retoScope.startsWith("c:")?parkCountry(p)===S.retoScope.slice(2):id===S.retoScope.slice(2);
+  const isParks=S.reto==="parques";
+  let body;
+  if(isParks){
+    const cc=S.retoScope.startsWith("c:")?S.retoScope.slice(2):null;
+    const rows=[...aportes(cc).entries()].sort((a,b)=>b[1]-a[1]).slice(0,30);
+    body=`<p class="note" style="margin:0">${t("Quienes más parques han agregado al mapa. Solo cuentan los parques aprobados.")}</p>
+      ${rows.length?rankList(rows.map(([u,n])=>({u,v:nParks(n)})),ag):`<p class="muted">${t("Todavía nadie ha subido parques aquí.")}</p>`}
+      <div class="ins">${NIVELES.map(x=>`<div><span class="badge big">${x[1]}</span><b>${esc(t(x[2]))}</b><span class="note">${esc(t(x[3]))}</span></div>`).join("")}</div>
+      <button class="btn primary" type="button" id="rkAdd">${t("+ Agregar un parque")}</button>`;
+  }else if(S.marcas===null){body=`<p class="muted">${t("Cargando…")}</p>`}
+  else{
+    const list=bestPerUser(S.marcas.filter(m=>m.reto===S.reto&&inScope(m.parque,S.parks.get(m.parque)))).slice(0,50);
+    body=`${S.marcasErr?`<div class="banner">${t("Los retos aún no están activados en la base de datos.")}</div>`:""}
+      ${list.length?rankList(list.map(m=>({u:m.usuario,v:fmtVal(m.reto,m.valor),sub:S.parks.get(m.parque).nombre,video:m.video,del:canDelMarca(m)?m.id:""})),ag)
+      :`<p class="muted">${t("Nadie ha subido una marca aquí todavía. ¡La primera es tuya!")}</p>`}`;
+  }
+  const ok=S.retoOk;
+  panel.innerHTML=`<div class="view">
+    <button class="back" type="button" id="back">← ${t("Volver")}</button>
+    <div><div class="eyebrow">🏆 ${t("Retos y rankings")}</div><h2>${isParks?t("Parques subidos"):esc(t(RETO_L[S.reto][2]))}</h2></div>
+    <div class="chips scrollx">${RETOS.map(([k,short])=>`<button type="button" class="chip" data-reto="${k}" aria-pressed="${S.reto===k}">${esc(t(short))}</button>`).join("")}<button type="button" class="chip" data-reto="parques" aria-pressed="${isParks}">🗺️ ${t("Parques subidos")}</button></div>
+    <label class="sortrow">${t("Ranking de:")} <select id="scope"><option value="mundo"${S.retoScope==="mundo"?" selected":""}>🌎 ${t("Todo el mundo")}</option>
+      ${ctries.map(([c,n])=>`<option value="c:${esc(c)}"${S.retoScope==="c:"+c?" selected":""}>${esc(ctryName(c))} (${n})</option>`).join("")}
+      ${rp&&!isParks?`<option value="p:${esc(S.retoPark)}"${S.retoScope==="p:"+S.retoPark?" selected":""}>📍 ${esc(rp.nombre)}</option>`:""}</select></label>
+    ${ok?`<div class="banner ok">✓ ${t("¡Marca publicada!")} ${t("Compártela y reta a tus amigos a superarte.")} <button class="btn primary" type="button" id="mShare">${svgI("share",16)} ${t("Compartir mi marca")}</button></div>`:""}
+    ${body}
+    ${isParks?"":`<form class="jform" id="mForm" novalidate><h3>${t("Sube tu marca")}</h3>
+      <ol class="steps note"><li>${t("Grábate haciendo el reto completo, que se vea bien el conteo.")}</li><li>${t("Súbelo a Instagram, TikTok o YouTube (puedes etiquetar #MapaCalistenia).")}</li><li>${t("Pega aquí el enlace del video.")}</li></ol>
+      <label class="f" for="mReto">${t("Reto")}<select id="mReto">${RETOS.map(([k,,long])=>`<option value="${k}"${S.reto===k?" selected":""}>${esc(t(long))}</option>`).join("")}</select></label>
+      <label class="f" for="mPark">${t("Parque donde lo hiciste")}<select id="mPark">${retoParkOptions()}</select></label>
+      <label class="f" for="mVal"><span id="mUnit">${RETO_L[S.reto][3]==="seg"?t("Segundos"):t("Repeticiones")}</span><input type="number" id="mVal" min="1" max="3600" inputmode="numeric"></label>
+      <label class="f" for="mVid">${t("Enlace del video")}<input type="url" id="mVid" maxlength="300" placeholder="https://www.instagram.com/reel/…" autocapitalize="off"></label>
+      ${myApodo()?"":`<label class="f" for="mApodo">${t("Tu apodo")} <span class="hint">${t("Es lo que sale en el ranking. Sin datos personales.")}</span><input type="text" id="mApodo" maxlength="24" autocomplete="nickname"></label>`}
+      <div class="err" id="mErr" hidden></div>
+      <button class="btn primary" type="submit" id="mSave">${t("Publicar marca")}</button>
+      <p class="note" style="margin:0">${t("Las marcas sin video válido o falsas se borran.")}</p></form>`}
+  </div>`;
+  $("#back").addEventListener("click",()=>{if(S.retoScope.startsWith("p:")&&rp){openPark(S.retoPark);S.tab="ranking";renderDetail()}else backToList()});
+  panel.querySelectorAll("[data-reto]").forEach(b=>b.addEventListener("click",()=>{S.reto=b.dataset.reto;S.retoOk=null;renderRetos()}));
+  $("#scope").addEventListener("change",e=>{S.retoScope=e.target.value;renderRetos()});
+  const ra=$("#rkAdd");ra&&ra.addEventListener("click",startNew);
+  const ms=$("#mShare");ms&&ms.addEventListener("click",()=>shareMarca(ok,ms));
+  const mr=$("#mReto");mr&&mr.addEventListener("change",()=>{$("#mUnit").textContent=RETO_L[mr.value][3]==="seg"?t("Segundos"):t("Repeticiones")});
+  const mp=$("#mPark");mp&&mp.addEventListener("change",()=>{S.retoPark=mp.value});
+  bindDelMarcas();
+  const f=$("#mForm");
+  f&&f.addEventListener("submit",async e=>{
+    e.preventDefault();
+    const er=$("#mErr"),btn=$("#mSave");const fail=m=>{er.hidden=false;er.textContent=m;btn.disabled=false};er.hidden=true;
+    const d={reto:$("#mReto").value,parque:$("#mPark").value,valor:Math.round(+$("#mVal").value),video:$("#mVid").value.trim()};
+    if(!d.parque)return fail(t("Elige el parque."));
+    if(!(d.valor>=1&&d.valor<=3600))return fail(t("Escribe tu marca (un número)."));
+    if(!VIDEO_RE.test(d.video))return fail(t("Pega el enlace completo del video de Instagram, TikTok o YouTube (empieza con https://)."));
+    btn.disabled=true;
+    try{
+      await ensureApodoFrom($("#mApodo"));
+      const m=await API.addMarca(d);(S.marcas=S.marcas||[]).push(m);S.reto=d.reto;S.retoPark=d.parque;S.retoOk=m;
+      renderRetos();panel.scrollTop=0;
+    }catch(x){const msg=String(x&&x.message||"");
+      fail(x&&x.code==="apodo"?t("Escribe tu apodo (al menos 2 letras)."):/duplicate|unique/i.test(msg)?t("Ese apodo ya lo usa otra persona. Prueba con otro."):notReady(x)?t("Los retos aún no están activados en la base de datos."):/row-level/i.test(msg)?t("Has subido muchas marcas hoy. Inténtalo mañana."):t("No se pudo guardar. Revisa la conexión."))}
+  });
+}
+async function shareMarca(m,btn){
+  const p=S.parks.get(m.parque);
+  const url=location.origin+location.pathname+"#retos";
+  const text=t("Hice {v} en el reto “{r}” en {p}. ¿Me superas? 💪",{v:fmtVal(m.reto,m.valor),r:t(RETO_L[m.reto][1]),p:p?p.nombre:""});
+  if(navigator.share){try{await navigator.share({title:"Mapa Calistenia",text,url});return}catch(e){if(e&&e.name==="AbortError")return}}
+  copy(text+" "+url+" "+m.video,btn,t("Texto copiado"));
+}
+
+/* Tu perfil: apodo, rachas, insignias, tus marcas */
+function openPerfil(){S.view="perfil";S.sel=null;clearDraft();setSheet("full");render();panel.scrollTop=0;ensureMarcas()}
+function renderPerfil(){
+  setHash("#perfil");
+  const st=streak(),ag=aportes(),mine=ag.get(API.me)||0;
+  const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente"&&p.creadoPor===API.me).length;
+  const myM=(S.marcas||[]).filter(m=>m.usuario===API.me).sort((a,b)=>b.creado-a.creado);
+  const insig=NIVELES.map(x=>({e:x[1],n:x[2],d:x[3],ok:mine>=x[0],prog:t("{a} de {b} parques",{a:Math.min(mine,x[0]),b:x[0]})}))
+    .concat(RACHAS.map(x=>({e:x[1],n:x[2],d:x[3],ok:st.best>=x[0],prog:t("{a} de {b} días",{a:Math.min(st.best,x[0]),b:x[0]})})));
+  panel.innerHTML=`<div class="view">
+    <button class="back" type="button" id="back">← ${t("Volver")}</button>
+    <div><div class="eyebrow">${t("Tu perfil")}</div><h2>${esc(myApodo()||t("Sin apodo todavía"))}${badgeFor(API.me,ag)}</h2></div>
+    ${apodoForm(myApodo()?t("Tu apodo"):null)}
+    <div class="stats"><div><b>🔥 ${st.cur}</b><span>${t("racha actual")}</span></div><div><b>${st.best}</b><span>${t("mejor racha")}</span></div>
+      <div><b>${st.total}</b><span>${t("días entrenados")}</span></div><div><b>${mine}</b><span>${t("parques subidos")}</span></div></div>
+    ${st.total?"":`<p class="note" style="margin:0">${t("Abre un parque cuando estés entrenando y pulsa “Entrené aquí hoy”. Cada día seguido suma a tu racha.")}</p>`}
+    ${pend?`<p class="note" style="margin:0">${esc(t(pend===1?"Tienes {n} parque esperando revisión.":"Tienes {n} parques esperando revisión.",{n:pend}))}</p>`:""}
+    <div><h3>${t("Insignias")}</h3><div class="ins">${insig.map(x=>`<div class="${x.ok?"":"off"}"><span class="badge big">${x.e}</span><b>${esc(t(x.n))}</b><span class="note">${esc(t(x.d))}${x.ok?"":" · "+esc(x.prog)}</span></div>`).join("")}</div></div>
+    <div class="row"><button class="btn primary" type="button" id="pfAdd">${t("+ Agregar un parque")}</button><button class="btn" type="button" id="pfRetos">🏆 ${t("Retos")}</button></div>
+    <div><h3>${t("Tus marcas")}</h3>${S.marcas===null?`<p class="muted">${t("Cargando…")}</p>`:myM.length?rankList(myM.map(m=>({u:API.me,v:fmtVal(m.reto,m.valor),sub:t(RETO_L[m.reto][1])+" · "+(S.parks.get(m.parque)?.nombre||""),video:m.video,del:m.id})),ag):`<p class="muted">${t("Aún no has subido marcas.")}</p>`}</div>
+    <p class="note" style="margin:0">${API.demo?t("Modo demostración: todo se guarda solo en este navegador."):t("Tu perfil queda guardado en este teléfono o navegador, sin registrarte.")}</p>
+  </div>`;
+  $("#back").addEventListener("click",backToList);
+  $("#pfAdd").addEventListener("click",startNew);
+  $("#pfRetos").addEventListener("click",()=>openRetos());
+  bindApodo(()=>renderPerfil());bindDelMarcas();
+}
+
+/* Tienda de afiliados */
+function openTienda(){S.view="tienda";S.sel=null;clearDraft();setSheet("full");render();panel.scrollTop=0}
+function renderTienda(){
+  setHash("#tienda");
+  const items=shopItems();
+  panel.innerHTML=`<div class="view">
+    <button class="back" type="button" id="back">← ${t("Volver")}</button>
+    <div><div class="eyebrow">🛒 ${t("Tienda")}</div><h2>${t("Equípate para entrenar")}</h2></div>
+    <p class="note" style="margin:0">${t("Lo básico para entrenar en casa o llevar al parque. Te llevamos a la tienda para ver precios y comprar.")}</p>
+    ${items.length?`<div class="shop">${items.map(x=>`<a class="prod" href="${esc(x.url)}" target="_blank" rel="sponsored noopener"><span class="picon">${svgI(ICONS[x.icono]?x.icono:"barras",26)}</span>
+      <span class="pbody"><b>${esc(t(x.nombre))}</b>${x.nota?`<span class="note">${esc(t(x.nota))}</span>`:""}</span><span class="pgo">${t("Ver")} ›</span></a>`).join("")}</div>`:`<p class="muted">${t("Pronto.")}</p>`}
+    <p class="note" style="margin:0">${t("Algunos enlaces son de afiliado: si compras, Mapa Calistenia recibe una pequeña comisión sin costo extra para ti. Así mantenemos el mapa gratis.")}</p>
+  </div>`;
+  $("#back").addEventListener("click",backToList);
+}
+
+/* =====================================================================
    Moderación (solo cuentas de administración)
    ===================================================================== */
 function openAdmin(){S.view="admin";S.sel=null;clearDraft();render();panel.scrollTop=0}
@@ -817,6 +1312,7 @@ function renderAdmin(){
     <h3>${t("Avisos abiertos")} (${reps.length})</h3>
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
+    ${S.comOff?`<div class="banner warn">${t("Falta activar la comunidad (check-ins, juntadas y retos): ejecuta supabase/comunidad.sql en Supabase.")}</div>`:""}
     ${adminTrainers()}
     <button class="btn ghost" type="button" id="logout">${t("Cerrar sesión de administración")}</button>
   </div>`;
@@ -1014,9 +1510,11 @@ async function load(){
   S.error=null;render();
   try{
     await API.init();
-    const [parks,ratings,reports,trainers,allTr]=await Promise.all([API.loadParks(),API.loadRatings(),API.loadReports().catch(()=>[]),
-      API.loadTrainers().catch(()=>[]),API.admin?API.allTrainers().catch(()=>[]):[]]);
-    S.parks=parks;S.ratings=ratings;S.reports=reports;S.trainers=trainers;S.allTr=allTr;S.loaded=true;S.offline=false;saveCache();
+    const [parks,ratings,reports,trainers,allTr,atl,junt,myCk]=await Promise.all([API.loadParks(),API.loadRatings(),API.loadReports().catch(()=>[]),
+      API.loadTrainers().catch(()=>[]),API.admin?API.allTrainers().catch(()=>[]):[],
+      API.loadAtletas().catch(()=>null),API.loadJuntadas().catch(()=>[]),API.myCheckins().catch(()=>[])]);
+    S.parks=parks;S.ratings=ratings;S.reports=reports;S.trainers=trainers;S.allTr=allTr;S.loaded=true;S.offline=false;
+    S.comOff=atl===null;S.atletas=new Map((atl||[]).map(a=>[a.usuario,a.apodo]));S.juntadas=junt;S.myCk=myCk;S.parkCk={};S.marcas=null;saveCache();
   }catch(e){
     const c=readCache();
     if(c){S.parks=new Map(c.parks);S.ratings=c.ratings||[];S.reports=c.reports||[];S.trainers=c.trainers||[];S.loaded=true;S.offline=true}
@@ -1024,7 +1522,8 @@ async function load(){
   }
   if(firstLoad&&S.loaded){
     firstLoad=false;
-    if(routeFromHash())return;
+    if(routeFromHash()){autoLocate(false);return}
+    autoLocate(true);
     if(S.parks.size){
       const b=new maplibregl.LngLatBounds();S.parks.forEach(p=>b.extend([p.lng,p.lat]));
       if(S.parks.size===1)map.jumpTo({center:b.getCenter(),zoom:14});else map.fitBounds(b,{padding:40,maxZoom:14,duration:0});
@@ -1034,8 +1533,11 @@ async function load(){
 }
 function routeFromHash(){
   const h=location.hash||"";
-  const m=h.match(/^#p-([A-Za-z0-9-]+)$/);
-  if(m&&S.parks.has(m[1])){openPark(m[1]);return true}
+  const m=h.match(/^#p-([A-Za-z0-9-]+)(?:\/(juntadas|ranking|rutinas|comentarios))?$/);
+  if(m&&S.parks.has(m[1])){openPark(m[1]);if(m[2]){S.tab=m[2];renderDetail()}return true}
+  if(h==="#retos"){openRetos();return true}
+  if(h==="#perfil"){openPerfil();return true}
+  if(h==="#tienda"&&shopItems().length){openTienda();return true}
   if(h==="#admin"){openAdmin();return true}
   if(h==="#entrenador"){openTrainer();return true}
   return false;
