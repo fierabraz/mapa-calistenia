@@ -97,8 +97,9 @@ create policy "parques: aprobar (admin)" on public.parques for update to authent
 
 drop policy if exists "parques: borrar propios" on public.parques;
 drop policy if exists "parques: borrar" on public.parques;
+-- Solo la administración borra parques (ni siquiera quien lo subió).
 create policy "parques: borrar" on public.parques for delete to authenticated
-  using (creado_por = auth.uid() or public.is_admin());
+  using (public.is_admin());
 
 -- Valoraciones
 drop policy if exists "valoraciones: leer todas" on public.valoraciones;
@@ -131,8 +132,11 @@ drop policy if exists "fotos: subir propias" on storage.objects;
 create policy "fotos: subir propias" on storage.objects for insert to authenticated
   with check (bucket_id = 'fotos' and (storage.foldername(name))[1] = auth.uid()::text);
 drop policy if exists "fotos: borrar propias" on storage.objects;
+-- Cada cuenta borra sus fotos solo si ya no las usa ningún parque (p. ej. la foto vieja del perfil de entrenador);
+-- las fotos de los parques solo las borra la administración.
 create policy "fotos: borrar propias" on storage.objects for delete to authenticated
-  using (bucket_id = 'fotos' and ((storage.foldername(name))[1] = auth.uid()::text or public.is_admin()));
+  using (bucket_id = 'fotos' and (public.is_admin() or ((storage.foldername(name))[1] = auth.uid()::text
+         and not exists (select 1 from public.parques p where storage.objects.name = any(p.fotos)))));
 
 -- ---------- Hacerte administrador ----------
 -- 1) Supabase → Authentication → Users → Add user → Create new user: tu email y una contraseña (marca "Auto Confirm User").
