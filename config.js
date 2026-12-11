@@ -7,7 +7,7 @@ window.CONFIG = {
   supabaseAnonKey: "sb_publishable_9cjmHzOZiXHT6U4rTzs8qQ_B5BwnutH",
   // Estadísticas de visitas: token de Cloudflare → Web Analytics → mapacalistenia.cl → "Manage site" (el valor de "token" del código JS).
   // Vacío = sin estadísticas. El token es público por diseño (va dentro de la página).
-  cloudflareAnalytics: "",
+  cloudflareAnalytics: "3e69f158c8a5466296adab6d06ccbe19",
   // Entrenadores: lo que cuesta aparecer en el mapa y cómo pagan.
   // transferencia: datos que se muestran al entrenador para pagar por transferencia (borra el bloque para no mostrarlos).
   // pagoUrl: para más adelante, enlace de un plan de suscripción de Mercado Pago (se muestra como botón "Pagar suscripción").
