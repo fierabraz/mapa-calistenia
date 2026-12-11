@@ -61,24 +61,25 @@ Los entrenadores publican su perfil (foto, presentación, especialidades, precio
 
 El perfil queda ligado a la cuenta anónima del navegador donde se creó: para editarlo hay que volver desde el mismo teléfono o navegador (o lo editas tú en Supabase → Table Editor → `entrenadores`).
 
-## 3. Dominio principal: mapacalistenia.com
+## 3. Dominio principal: mapacalistenia.cl
 
-El principal es el `.com` (Google lo muestra en todo el mundo); el `.cl` redirige a él (sección 5).
+NIC Chile no guarda registros DNS: hay que darle unos servidores DNS. Se usa Cloudflare (gratis).
 
-1. Compra `mapacalistenia.com` en Cloudflare (https://dash.cloudflare.com → Domain Registration → Register Domains). Así su DNS ya queda en Cloudflare. Si lo compras en otro sitio, añádelo a Cloudflare (**Add a domain**, plan **Free**) y pon en ese registrador los 2 servidores que te da Cloudflare.
-2. En Cloudflare → `mapacalistenia.com` → DNS → Records, crea (todos con la nube en **gris, "DNS only"**):
+1. Crea una cuenta en https://dash.cloudflare.com → **Add a domain** → `mapacalistenia.cl` → plan **Free**.
+2. En Cloudflare → DNS → Records, borra lo que haya importado y crea (todos con la nube en **gris, "DNS only"**):
    - 4 registros **A**, nombre `@` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`.
    - 4 registros **AAAA**, nombre `@` → `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153`.
    - 1 registro **CNAME**, nombre `www` → `fierabraz.github.io`.
-3. GitHub → Settings → Pages → **Custom domain** → `mapacalistenia.com` → Save. Espera el check verde y marca **Enforce HTTPS** (el GPS necesita HTTPS). Esto crea solo el archivo `CNAME` en el repositorio; no lo crees a mano antes, o la web dejaría de abrir mientras el DNS no esté listo.
-4. Supabase → Authentication → URL Configuration → **Site URL** → `https://mapacalistenia.com`.
+3. Cloudflare te muestra 2 servidores (tipo `xxx.ns.cloudflare.com`). En https://www.nic.cl → Mis dominios → `mapacalistenia.cl` → Modificar → **Servidores DNS**, borra los que haya (o la redirección web) y pon esos 2.
+4. Cuando Cloudflare diga que el dominio está activo (minutos a unas horas): GitHub → Settings → Pages → **Custom domain** → `mapacalistenia.cl` → Save. Espera el check verde y marca **Enforce HTTPS** (el GPS necesita HTTPS). Esto crea solo el archivo `CNAME` en el repositorio; no lo crees a mano antes, o la web dejaría de abrir mientras el DNS no esté listo.
+5. Supabase → Authentication → URL Configuration → **Site URL** → `https://mapacalistenia.cl`.
 
 ## 4. Salir en Google
 
-1. Entra a https://search.google.com/search-console → **Agregar propiedad** → **Dominio** → `mapacalistenia.com`.
-2. Google da un registro **TXT** (`google-site-verification=…`). Créalo en Cloudflare → `mapacalistenia.com` → DNS → Add record → tipo TXT, nombre `@`, contenido ese texto. Vuelve a Search Console → **Verificar**.
+1. Entra a https://search.google.com/search-console → **Agregar propiedad** → **Dominio** → `mapacalistenia.cl`.
+2. Google da un registro **TXT** (`google-site-verification=…`). Créalo en Cloudflare → DNS → Add record → tipo TXT, nombre `@`, contenido ese texto. Vuelve a Search Console → **Verificar**.
 3. En Search Console → **Sitemaps** → escribe `sitemap.xml` → Enviar.
-4. En **Inspección de URLs** → `https://mapacalistenia.com/` → **Solicitar indexación**.
+4. En **Inspección de URLs** → `https://mapacalistenia.cl/` → **Solicitar indexación**.
 
 Google tarda de días a unas semanas en mostrar la web, y sube en los resultados a medida que hay más parques con fotos y valoraciones.
 
@@ -89,16 +90,15 @@ Google tarda de días a unas semanas en mostrar la web, y sube en los resultados
 - La acción **Páginas para Google** (`.github/workflows/seo.yml`) lo ejecuta cada día y en cada cambio de `main`. Para lanzarla a mano: pestaña Actions → Páginas para Google → Run workflow.
 - El dominio principal está en `SITIO`, al principio de `seo/generar.py`.
 
-## 5. Segundo dominio: mapacalistenia.cl redirige al .com
+## 5. Segundo dominio (si algún día compras mapacalistenia.com)
 
-NIC Chile no guarda registros DNS, así que el `.cl` también se maneja en Cloudflare:
+GitHub Pages sirve un solo dominio y Google muestra una sola versión de cada página, así que el segundo dominio redirige al principal:
 
-1. Cloudflare → **Add a domain** → `mapacalistenia.cl` → plan **Free**. Te da 2 servidores (tipo `xxx.ns.cloudflare.com`).
-2. En https://www.nic.cl → Mis dominios → `mapacalistenia.cl` → Modificar → **Servidores DNS**: quita los que haya (o la redirección web) y pon esos 2.
-3. En Cloudflare → `mapacalistenia.cl` → DNS: un registro **A**, nombre `@`, contenido `192.0.2.1`, con la nube **naranja** (Proxied); y otro igual con nombre `www`.
-4. En esa zona: Rules → **Redirect Rules** → Create rule → *All incoming requests* → URL redirect **Dynamic**, expresión `concat("https://mapacalistenia.com", http.request.uri.path)`, código **301**, marca *Preserve query string* → Deploy.
+1. Añade el `.com` a Cloudflare (si lo compras ahí ya está).
+2. DNS → un registro **A**, nombre `@`, contenido `192.0.2.1`, con la nube **naranja** (Proxied); y otro igual con nombre `www`.
+3. En esa zona: Rules → **Redirect Rules** → Create rule → *All incoming requests* → URL redirect **Dynamic**, expresión `concat("https://mapacalistenia.cl", http.request.uri.path)`, código **301**, marca *Preserve query string* → Deploy.
 
-Si algún día cambias cuál es el principal: cambia `SITIO` en `seo/generar.py`, el dominio en Settings → Pages, y las secciones 3 y 5.
+Si quieres que el `.com` pase a ser el principal (mejor para búsquedas fuera de Chile): cambia `SITIO` en `seo/generar.py`, el dominio en Settings → Pages, y la redirección pasa a ir del `.cl` al `.com`.
 
 ## Moderación
 
