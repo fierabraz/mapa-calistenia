@@ -10,5 +10,18 @@ window.CONFIG = {
   entrenadores: {
     precio: "$5.000 CLP al mes",
     pagoUrl: ""
+  },
+  // Tienda (sección "Equípate"). Cambia cada url por tu enlace de afiliado de Mercado Libre
+  // (https://www.mercadolibre.cl/l/afiliados → "Generar enlace" en cada producto o búsqueda).
+  // icono: barras, anillas, liga, paralelas, pesa o mano. Borra un producto para quitarlo; deja la lista vacía para esconder la tienda.
+  tienda: {
+    productos: [
+      { nombre: "Barra de dominadas para puerta", nota: "Para entrenar dominadas en casa, sin taladrar.", icono: "barras", url: "https://listado.mercadolibre.cl/barra-dominadas-puerta" },
+      { nombre: "Anillas de gimnasia", nota: "Fondos, remo y muscle-ups colgadas de cualquier barra.", icono: "anillas", url: "https://listado.mercadolibre.cl/anillas-gimnasia-madera" },
+      { nombre: "Bandas elásticas de asistencia", nota: "Para lograr tus primeras dominadas y muscle-ups.", icono: "liga", url: "https://listado.mercadolibre.cl/bandas-elasticas-dominadas" },
+      { nombre: "Paralelas cortas (parallettes)", nota: "Flexiones, L-sit y parada de manos en casa.", icono: "paralelas", url: "https://listado.mercadolibre.cl/paralelas-calistenia" },
+      { nombre: "Chaleco con peso", nota: "Para seguir progresando cuando ya te sobran repeticiones.", icono: "pesa", url: "https://listado.mercadolibre.cl/chaleco-lastrado" },
+      { nombre: "Magnesio (tiza)", nota: "Mejor agarre en la barra, sobre todo con calor.", icono: "mano", url: "https://listado.mercadolibre.cl/magnesio-polvo-agarre" }
+    ]
   }
 };
