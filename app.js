@@ -152,6 +152,30 @@ function SupabaseBackend(){
   // Vistas por parque (supabase/vistas.sql): sumar no necesita cuenta; leer, solo la administración.
   B.addView=async parque=>{await sb.rpc("sumar_vista",{p_parque:parque})};
   B.topViews=async dias=>chk(await sb.rpc("parques_mas_vistos",{dias}));
+  // Fotos de visitantes en parques existentes (supabase/fotos-visitantes.sql): quedan pendientes hasta que la administración las aprueba.
+  const fromFp=r=>({id:r.id,parque:r.parque,usuario:r.usuario,ruta:r.ruta,creado:Date.parse(r.creado)||0});
+  B.addPhotos=async(parque,blobs,progress)=>{
+    const me=await ensureUser();const subidas=[];
+    try{
+      for(let i=0;i<blobs.length;i++){
+        progress&&progress(i);
+        const ruta=me+"/"+uuid()+".jpg";
+        const {error}=await sb.storage.from("fotos").upload(ruta,blobs[i],{contentType:"image/jpeg",upsert:false});
+        if(error)throw Object.assign(new Error(error.message),{code:"photo"});
+        const r=await sb.from("fotos_pendientes").insert({parque,ruta}).select().single();
+        if(r.error){sb.storage.from("fotos").remove([ruta]);throw r.error}
+        subidas.push(fromFp(r.data));
+      }
+    }catch(e){e.sent=subidas.length;throw e}
+    // La administración no se modera a sí misma: sus fotos se publican al tiro.
+    let fotos=null;if(B.admin)for(const f of subidas)fotos=chk(await sb.rpc("aprobar_foto",{p_id:f.id}));
+    return {pendientes:B.admin?[]:subidas,fotos};
+  };
+  B.parkPendingPhotos=async parque=>B.me?chk(await sb.from("fotos_pendientes").select("*").eq("parque",parque).order("creado").limit(10)).map(fromFp):[];
+  B.loadPendingPhotos=async()=>chk(await sb.from("fotos_pendientes").select("*").order("creado").limit(500)).map(fromFp);
+  B.approvePhoto=async id=>chk(await sb.rpc("aprobar_foto",{p_id:id}));
+  B.rejectPhoto=async f=>{const {error,count}=await sb.from("fotos_pendientes").delete({count:"exact"}).eq("id",f.id);
+    if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"});sb.storage.from("fotos").remove([f.ruta])};
   return B;
 }
 
@@ -209,6 +233,15 @@ function DemoBackend(){
   B.deleteMarca=async id=>{const d=readC();d.marcas=d.marcas.filter(m=>m.id!==id);writeC(d)};
   B.addView=async()=>{};
   B.topViews=async()=>[];
+  // En modo demostración las fotos nuevas se agregan al parque al momento.
+  B.addPhotos=async(parque,blobs,progress)=>{
+    const db=read();const p=db.parks[parque];if(!p)throw new Error("not found");
+    for(let i=0;i<blobs.length&&(p.fotos||[]).length<MAX_PHOTOS;i++){progress&&progress(i);
+      p.fotos=(p.fotos||[]).concat(await new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=ko;r.readAsDataURL(blobs[i])}))}
+    write(db);return {pendientes:[],fotos:p.fotos};
+  };
+  B.parkPendingPhotos=async()=>[];
+  B.loadPendingPhotos=async()=>[];
   return B;
 }
 
@@ -270,7 +303,8 @@ function rutinas(equip){
    ===================================================================== */
 const S={parks:new Map(),ratings:[],reports:[],comments:{},loaded:false,offline:false,error:null,view:"lista",sel:null,q:"",filters:new Set(),minStars:0,sort:"cerca",
   draft:null,myPos:null,geoMsg:"",tab:"info",filtersOpen:false,trainers:[],allTr:[],mine:undefined,trParks:[],trQ:"",
-  atletas:new Map(),myCk:[],juntadas:[],marcas:null,marcasErr:false,parkCk:{},comOff:false,reto:"dominadas",retoScope:"",retoPark:null,retoOk:null,apodoAsk:null};
+  atletas:new Map(),myCk:[],juntadas:[],marcas:null,marcasErr:false,parkCk:{},comOff:false,reto:"dominadas",retoScope:"",retoPark:null,retoOk:null,apodoAsk:null,
+  pendPh:{},addPh:null,pendAll:undefined};
 const TRCFG=CFG.entrenadores||{};
 const trainersFor=id=>S.trainers.filter(x=>(x.parques||[]).includes(id));
 
@@ -536,9 +570,10 @@ async function goToPlace(text){
 function openPark(id){
   if(!S.parks.has(id))return;
   S.view="detalle";S.sel=id;S.tab="info";clearDraft();const p=S.parks.get(id);
+  if(S.addPh&&S.addPh.id!==id)closeAddPhotos();
   setSheet("full");
   map.flyTo({center:[p.lng,p.lat],zoom:Math.max(map.getZoom(),15),padding:mapPad()});
-  render();panel.scrollTop=0;loadComments(id);countView(id);
+  render();panel.scrollTop=0;loadComments(id);loadPendPh(id);countView(id);
 }
 // Suma una vista al parque, una sola vez por visita (no cuenta a la administración).
 const viewed=new Set();
@@ -611,6 +646,7 @@ function renderDetail(){
     ${fotos.length?`<div class="gallery" id="gal" tabindex="0" aria-label="${esc(t("Fotos del parque"))}">${fotos.map((f,i)=>`<img src="${esc(API.photoUrl(f))}" alt="${esc(t("Foto {n} de {p}",{n:i+1,p:p.nombre}))}" loading="lazy">`).join("")}</div>
       ${fotos.length>1?`<div class="galnav"><button class="btn ghost" type="button" id="gprev" aria-label="${esc(t("Foto anterior"))}">‹</button><span id="gidx">1 / ${fotos.length}</span><button class="btn ghost" type="button" id="gnext" aria-label="${esc(t("Foto siguiente"))}">›</button></div>`:""}`
       :`<div class="gallery nophoto"><div class="ph">${t("Este parque aún no tiene fotos")}</div></div>`}
+    ${addPhotosBox(id,p)}
     <div class="ptitle"><h2>${esc(p.nombre)}</h2><div class="eyebrow">${svgI("pin",14)}${esc([p.ciudad,p.pais].filter(Boolean).join(", ")||t("Ubicación sin ciudad"))}${dist?" · "+esc(dist):""}</div></div>
     <div class="row" style="align-items:center;justify-content:space-between">
       <span>${r.n?`<span class="stars">${starStr(r.avg)}</span> <b>${fmtAvg(r.avg)}</b> <span class="muted">(${t(r.n===1?"{n} valoración":"{n} valoraciones",{n:r.n})})</span>`:`<span class="muted">${t("Sin valoraciones todavía")}</span>`}</span>
@@ -630,6 +666,7 @@ function renderDetail(){
   const gs=$("#goShop");gs&&gs.addEventListener("click",e=>{e.preventDefault();openTienda()});
   const sa=$("#seeAlerts");sa&&sa.addEventListener("click",e=>{e.preventDefault();S.tab="comentarios";renderDetail()});
   const ap=$("#approve");ap&&ap.addEventListener("click",()=>approve(id,ap));
+  bindAddPhotos(id);
   $("#share").addEventListener("click",async e=>{const btn=e.currentTarget,url=parkUrl(id);
     if(navigator.share){try{await navigator.share({title:p.nombre+" · Mapa Calistenia",text:t("Parque de calistenia: {p}",{p:p.nombre}),url});return}catch(err){if(err&&err.name==="AbortError")return}}
     copy(url,btn,t("Enlace copiado"))});
@@ -680,6 +717,73 @@ async function rate(id,n){
 }
 async function approve(id,btn){
   try{await API.approve(id);const p=S.parks.get(id);if(p)p.estado="aprobado";saveCache();render()}catch(e){flash(btn,t("No se pudo aprobar"))}
+}
+/* Fotos de visitantes en parques que ya existen: se revisan antes de publicarse (máx. MAX_PHOTOS por parque). */
+async function loadPendPh(id){
+  try{S.pendPh[id]=await API.parkPendingPhotos(id)}catch(e){S.pendPh[id]="off"}
+  if(S.view==="detalle"&&S.sel===id)renderDetail();
+}
+function closeAddPhotos(){if(S.addPh)S.addPh.files.forEach(f=>URL.revokeObjectURL(f.url));S.addPh=null}
+function photoRoom(id,p){const pend=Array.isArray(S.pendPh[id])?S.pendPh[id].length:0;return Math.max(0,MAX_PHOTOS-(p.fotos||[]).length-pend)}
+function addPhotosBox(id,p){
+  if(p.estado==="pendiente"||S.offline)return "";
+  const pend=S.pendPh[id];
+  if(pend===undefined||pend==="off")return ""; // cargando, o falta ejecutar supabase/fotos-visitantes.sql
+  const room=photoRoom(id,p);
+  const info=pend.length?`<p class="note" style="margin:0">${API.admin?t(pend.length===1?"{n} foto de visitantes espera revisión en Moderar.":"{n} fotos de visitantes esperan revisión en Moderar.",{n:pend.length})
+    :t(pend.length===1?"Tienes {n} foto esperando revisión.":"Tienes {n} fotos esperando revisión.",{n:pend.length})}</p>`:"";
+  const a=S.addPh&&S.addPh.id===id?S.addPh:null;
+  if(!a)return info+(room?`<button class="btn" type="button" id="addPhBtn">${t("+ Agregar fotos")}</button>`:"");
+  return info+`<div class="loc-box" id="addPhBox">
+    <h3>${t("Agregar fotos (hasta {n})",{n:room})}</h3>
+    <div class="photos" id="aphotos"></div><input type="file" id="afile" accept="image/*" multiple hidden>
+    <p class="note" style="margin:0">${API.demo||API.admin?"":t("Las fotos se revisan antes de aparecer para todo el mundo.")+" "}${t("No subas fotos en las que se reconozca a otras personas.")}</p>
+    <div class="err" id="aphErr" hidden></div>
+    <div class="row"><button class="btn primary" type="button" id="aphSend">${t("Enviar fotos")}</button><button class="btn ghost" type="button" id="aphNo">${t("Cancelar")}</button></div>
+  </div>`;
+}
+function bindAddPhotos(id){
+  const b=$("#addPhBtn");b&&b.addEventListener("click",()=>{closeAddPhotos();S.addPh={id,files:[]};renderDetail();$("#afile").click()});
+  if(!$("#addPhBox"))return;
+  const p=S.parks.get(id),room=photoRoom(id,p);
+  const draw=()=>{const box=$("#aphotos");box.innerHTML="";const fs=S.addPh.files;
+    for(let i=0;i<room;i++){const pf=fs[i];const d=document.createElement(pf?"div":"button");d.className="slot";
+      if(pf){const im=document.createElement("img");im.src=pf.url;im.alt=t("Foto {n}",{n:i+1});d.appendChild(im);
+        const x=document.createElement("button");x.type="button";x.className="x";x.textContent="×";x.setAttribute("aria-label",t("Quitar foto {n}",{n:i+1}));
+        x.addEventListener("click",()=>{URL.revokeObjectURL(pf.url);fs.splice(i,1);draw()});d.appendChild(x)}
+      else{d.type="button";d.textContent=i===fs.length?t("+ Añadir foto"):"";d.addEventListener("click",()=>$("#afile").click())}
+      box.appendChild(d)}};
+  $("#afile").addEventListener("change",e=>{for(const f of e.target.files){if(S.addPh.files.length>=room)break;if(/^image\//.test(f.type))S.addPh.files.push({file:f,url:URL.createObjectURL(f)})}e.target.value="";draw()});
+  $("#aphNo").addEventListener("click",()=>{closeAddPhotos();renderDetail()});
+  $("#aphSend").addEventListener("click",()=>sendPhotos(id));
+  draw();
+}
+function phNotice(msg,warn){const m=document.createElement("div");m.className="banner"+(warn?" warn":"");m.textContent=msg;
+  const at=$("#addPhBtn")||panel.querySelector(".ptitle");at&&at.before(m)}
+async function sendPhotos(id){
+  const err=$("#aphErr"),btn=$("#aphSend"),label=btn.textContent,a=S.addPh;err.hidden=true;
+  const fail=m=>{err.hidden=false;err.textContent=m;btn.disabled=false;btn.textContent=label};
+  if(!a.files.length)return fail(t("Elige al menos una foto."));
+  if(!API.demo&&navigator.onLine===false)return fail(t("Estás sin conexión. Inténtalo cuando vuelvas a tener internet."));
+  btn.disabled=true;btn.textContent=t("Preparando fotos…");
+  let blobs;
+  try{blobs=[];for(const pf of a.files)blobs.push(await compress(pf.file,API.demo?900:1600))}
+  catch(e){return fail(t("Una de las fotos no se puede leer. Usa JPG o PNG."))}
+  try{
+    const r=await API.addPhotos(id,blobs,i=>{btn.textContent=t("Subiendo foto {a} de {b}…",{a:i+1,b:blobs.length})});
+    const p=S.parks.get(id);if(p&&r.fotos)p.fotos=r.fotos;
+    S.pendPh[id]=(Array.isArray(S.pendPh[id])?S.pendPh[id]:[]).concat(r.pendientes);
+    closeAddPhotos();saveCache();renderDetail();
+    if(r.pendientes.length)phNotice(t("¡Gracias! Tus fotos aparecerán cuando se revisen."));
+  }catch(e){
+    if(e&&e.sent){closeAddPhotos();await loadPendPh(id);phNotice(t("Se enviaron {a} de {b} fotos. Las demás no se pudieron subir.",{a:e.sent,b:blobs.length}),true);return}
+    const c=e&&e.code,m=String(e&&e.message||"");
+    fail(c==="quota"?t("El almacenamiento de este navegador está lleno (modo demostración). Prueba con menos fotos.")
+      :c==="photo"?t("No se pudo subir una foto. Revisa la conexión e inténtalo de nuevo.")
+      :c==="auth"?t("No se pudo iniciar la sesión anónima. Inténtalo de nuevo en un momento.")
+      :/row-level/i.test(m)?t("Este parque ya tiene el máximo de fotos (contando las que esperan revisión), o subiste muchas fotos hoy.")
+      :t("No se pudieron enviar las fotos. Inténtalo de nuevo."));
+  }
 }
 async function resolveReport(cid,btn){
   try{await API.resolveComment(cid);S.reports=S.reports.filter(c=>c.id!==cid);Object.values(S.comments).forEach(l=>l.forEach(c=>{if(c.id===cid)c.resuelto=true}));saveCache();render()}
@@ -855,6 +959,32 @@ function adminViews(){
   if(!rows.length)return head+`<p class="muted">${t("Todavía no hay vistas.")}</p>`;
   return head+`<div class="list">${rows.map(v=>{const p=S.parks.get(v.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(v.parque)}"><b>${esc(p.nombre)}</b><br><span class="note">${esc([p.ciudad,p.pais].filter(Boolean).join(", "))} · ${t(+v.vistas===1?"{n} vista":"{n} vistas",{n:v.vistas})}</span></button></div>`}).join("")}</div>
     <p class="note" style="margin:0">${t("Las visitas de toda la web (personas, países y de dónde llegan) están en Cloudflare → Web Analytics.")}</p>`;
+}
+// Fotos que los visitantes agregaron a parques existentes (supabase/fotos-visitantes.sql).
+function adminPhotos(){
+  if(S.pendAll===undefined){S.pendAll=null;API.loadPendingPhotos().then(r=>{S.pendAll=r||[]},()=>{S.pendAll="off"}).then(()=>{if(S.view==="admin"&&API.admin)renderAdmin()})}
+  const list=Array.isArray(S.pendAll)?S.pendAll.filter(f=>S.parks.has(f.parque)):[];
+  const head=`<h3>${t("Fotos nuevas en parques")}${Array.isArray(S.pendAll)?" ("+list.length+")":""}</h3>`;
+  if(S.pendAll===null)return head+`<p class="muted">${t("Cargando…")}</p>`;
+  if(S.pendAll==="off")return head+`<div class="banner warn">${t("Falta activar las fotos de visitantes: ejecuta supabase/fotos-visitantes.sql en Supabase.")}</div>`;
+  if(!list.length)return head+`<p class="muted">${t("No hay fotos pendientes.")}</p>`;
+  return head+`<div class="list">${list.map(f=>{const p=S.parks.get(f.parque),url=API.photoUrl(f.ruta),n=(p.fotos||[]).length;return `<div class="modrow phrow">
+    <a href="${esc(url)}" target="_blank" rel="noopener"><img class="pthumb" src="${esc(url)}" alt="${esc(t("Foto nueva de {p}",{p:p.nombre}))}" loading="lazy"></a>
+    <div><button type="button" class="linkish" data-open="${esc(f.parque)}"><b>${esc(p.nombre)}</b></button><br><span class="note">${fmtDate(f.creado)} · ${t("el parque tiene {n} de {m} fotos",{n,m:MAX_PHOTOS})}</span>
+    <div class="row" style="margin-top:6px"><button class="btn primary" type="button" data-phok="${esc(f.id)}"${n>=MAX_PHOTOS?" disabled":""}>${t("Aprobar")}</button><button class="btn danger ghost" type="button" data-phno="${esc(f.id)}">${t("Rechazar")}</button></div></div>
+  </div>`}).join("")}</div>`;
+}
+function bindAdminPhotos(){
+  const drop=f=>{S.pendAll=S.pendAll.filter(x=>x.id!==f.id);if(Array.isArray(S.pendPh[f.parque]))S.pendPh[f.parque]=S.pendPh[f.parque].filter(x=>x.id!==f.id)};
+  const find=id=>Array.isArray(S.pendAll)&&S.pendAll.find(x=>x.id===id);
+  panel.querySelectorAll("[data-phok]").forEach(b=>b.addEventListener("click",async()=>{
+    const f=find(b.dataset.phok);if(!f)return;b.disabled=true;
+    try{const fotos=await API.approvePhoto(f.id);const p=S.parks.get(f.parque);if(p&&fotos)p.fotos=fotos;drop(f);saveCache();render()}
+    catch(e){b.disabled=false;flash(b,/5 fotos/.test(e&&e.message||"")?t("El parque ya tiene 5 fotos"):t("No se pudo aprobar"))}}));
+  panel.querySelectorAll("[data-phno]").forEach(b=>b.addEventListener("click",async()=>{
+    const f=find(b.dataset.phno);if(!f)return;
+    if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}
+    try{await API.rejectPhoto(f);drop(f);render()}catch(e){flash(b,t("No se pudo borrar"))}}));
 }
 function adminTrainers(){
   const h=hoyISO(),ord={pendiente:0,aprobado:1,pausado:2};
@@ -1341,6 +1471,7 @@ function renderAdmin(){
     <h3>${t("Parques nuevos")} (${pend.length})</h3>
     ${pend.length?`<div class="list">${pend.map(([id,p])=>`<div class="modrow"><button type="button" class="linkish" data-open="${esc(id)}"><b>${esc(p.nombre)}</b><br><span class="note">${esc([p.ciudad,p.pais].filter(Boolean).join(", "))} · ${fmtDate(p.creado)} · ${t("{n} fotos",{n:(p.fotos||[]).length})}</span></button>
       <div class="row"><button class="btn primary" type="button" data-ok="${esc(id)}">${t("Aprobar")}</button><button class="btn danger ghost" type="button" data-no="${esc(id)}">${t("Rechazar")}</button></div></div>`).join("")}</div>`:`<p class="muted">${t("No hay parques pendientes.")}</p>`}
+    ${adminPhotos()}
     <h3>${t("Avisos abiertos")} (${reps.length})</h3>
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
@@ -1358,8 +1489,9 @@ function renderAdmin(){
     if(b.dataset.confirm!=="1"){b.dataset.confirm="1";b.textContent=t("¿Seguro? Pulsa otra vez");return}
     try{await API.deletePark(id,p);S.parks.delete(id);render()}catch(e){flash(b,t("No se pudo borrar"))}
   }));
+  bindAdminPhotos();
   bindAdminTrainers();
-  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];S.vistas=undefined;await load()});
+  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];S.vistas=undefined;S.pendAll=undefined;S.pendPh={};await load()});
 }
 async function afterLogin(){await load();if(API.admin)openAdmin();else render()}
 

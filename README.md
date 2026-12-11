@@ -150,6 +150,12 @@ Te llega un correo cada vez que alguien sube un parque (queda pendiente de revis
 
 Más adelante, para enviar desde `avisos@mapacalistenia.cl` y a más de un correo: verifica el dominio en Resend (**Domains → Add domain**, agrega los registros DNS que te da) y crea el secret `AVISO_DESDE` = `Mapa Calistenia <avisos@mapacalistenia.cl>`. `AVISO_EMAIL` acepta varios correos separados por coma solo si el dominio está verificado.
 
+## Fotos de visitantes en parques que ya existen
+
+Cualquier persona puede pulsar **+ Agregar fotos** en la ficha de un parque aprobado. Las fotos quedan pendientes y aparecen en **Moderar → Fotos nuevas en parques**, donde las apruebas (pasan al final de la galería) o las rechazas (se borran). Cada parque tiene como máximo 5 fotos, contando las que esperan revisión, y cada cuenta puede subir hasta 15 fotos al día. Las fotos que subes tú con la cuenta de administración se publican al tiro.
+
+Para activarlo: **SQL Editor → New query** → pega [`supabase/fotos-visitantes.sql`](supabase/fotos-visitantes.sql) → **Run**. Mientras no lo ejecutes, el botón no aparece (en `#admin` sale un aviso).
+
 ## Moderación
 
 Desde el panel de Supabase (Table Editor → `parques`) puedes borrar cualquier parque. Las fotos están en Storage → `fotos`.
