@@ -154,6 +154,9 @@ function SupabaseBackend(){
   B.loadMarcas=async()=>chk(await sb.from("marcas").select("*").order("valor",{ascending:false}).limit(20000)).map(fromM);
   B.addMarca=async d=>{await ensureUser();return fromM(chk(await sb.from("marcas").insert({reto:d.reto,parque:d.parque,valor:d.valor,video:d.video}).select().single()))};
   B.deleteMarca=id=>delOne("marcas",id);
+  // Vistas por parque (supabase/vistas.sql): sumar no necesita cuenta; leer, solo la administración.
+  B.addView=async parque=>{await sb.rpc("sumar_vista",{p_parque:parque})};
+  B.topViews=async dias=>chk(await sb.rpc("parques_mas_vistos",{dias}));
   return B;
 }
 
@@ -209,6 +212,8 @@ function DemoBackend(){
   B.loadMarcas=async()=>readC().marcas;
   B.addMarca=async x=>{const d=readC();const m={id:uuid(),usuario:B.me,creado:Date.now(),...x};d.marcas.push(m);writeC(d);return m};
   B.deleteMarca=async id=>{const d=readC();d.marcas=d.marcas.filter(m=>m.id!==id);writeC(d)};
+  B.addView=async()=>{};
+  B.topViews=async()=>[];
   return B;
 }
 
@@ -538,8 +543,11 @@ function openPark(id){
   S.view="detalle";S.sel=id;S.tab="info";clearDraft();const p=S.parks.get(id);
   setSheet("full");
   map.flyTo({center:[p.lng,p.lat],zoom:Math.max(map.getZoom(),15),padding:mapPad()});
-  render();panel.scrollTop=0;loadComments(id);
+  render();panel.scrollTop=0;loadComments(id);countView(id);
 }
+// Suma una vista al parque, una sola vez por visita (no cuenta a la administración).
+const viewed=new Set();
+function countView(id){if(viewed.has(id)||API.admin||API.demo||S.parks.get(id)?.estado==="pendiente")return;viewed.add(id);API.addView(id).catch(()=>{})}
 function backToList(){S.view="lista";S.sel=null;clearDraft();setSheet("mid");render()}
 async function loadComments(id){
   try{S.comments[id]=await API.loadComments(id)}catch(e){S.comments[id]=S.comments[id]||[]}
@@ -879,6 +887,17 @@ async function saveTrainer(){
       :c==="quota"?t("El almacenamiento de este navegador está lleno (modo demostración). Prueba con menos fotos.")
       :/entrenadores/.test(m)&&/exist|schema cache/i.test(m)?t("La sección de entrenadores aún no está activada en la base de datos."):t("No se pudo guardar tu perfil. Inténtalo de nuevo."));
   }
+}
+// Parques más vistos en los últimos 30 días (supabase/vistas.sql). Se cargan al abrir "Moderar".
+function adminViews(){
+  if(S.vistas===undefined){S.vistas=null;API.topViews(30).then(r=>{S.vistas=r||[]},()=>{S.vistas="off"}).then(()=>{if(S.view==="admin"&&API.admin)renderAdmin()})}
+  const head=`<h3>${t("Parques más vistos (30 días)")}</h3>`;
+  if(S.vistas===null)return head+`<p class="muted">${t("Cargando…")}</p>`;
+  if(S.vistas==="off")return head+`<div class="banner warn">${t("Falta activar las vistas por parque: ejecuta supabase/vistas.sql en Supabase.")}</div>`;
+  const rows=S.vistas.filter(v=>S.parks.has(v.parque)).slice(0,15);
+  if(!rows.length)return head+`<p class="muted">${t("Todavía no hay vistas.")}</p>`;
+  return head+`<div class="list">${rows.map(v=>{const p=S.parks.get(v.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(v.parque)}"><b>${esc(p.nombre)}</b><br><span class="note">${esc([p.ciudad,p.pais].filter(Boolean).join(", "))} · ${t(+v.vistas===1?"{n} vista":"{n} vistas",{n:v.vistas})}</span></button></div>`}).join("")}</div>
+    <p class="note" style="margin:0">${t("Las visitas de toda la web (personas, países y de dónde llegan) están en Cloudflare → Web Analytics.")}</p>`;
 }
 function adminTrainers(){
   const h=hoyISO(),ord={pendiente:0,aprobado:1,pausado:2};
@@ -1376,6 +1395,7 @@ function renderAdmin(){
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
     ${S.comOff?`<div class="banner warn">${t("Falta activar la comunidad (check-ins, juntas y retos): ejecuta supabase/comunidad.sql en Supabase.")}</div>`:""}
+    ${adminViews()}
     ${adminTrainers()}
     <button class="btn ghost" type="button" id="logout">${t("Cerrar sesión de administración")}</button>
   </div>`;
@@ -1389,7 +1409,7 @@ function renderAdmin(){
     try{await API.deletePark(id,p);S.parks.delete(id);render()}catch(e){flash(b,t("No se pudo borrar"))}
   }));
   bindAdminTrainers();
-  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];await load()});
+  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];S.vistas=undefined;await load()});
 }
 async function afterLogin(){await load();if(API.admin)openAdmin();else render()}
 
@@ -1620,5 +1640,7 @@ function routeFromHash(){
   return false;
 }
 window.addEventListener("hashchange",()=>{if(S.loaded)routeFromHash()});
+// Estadísticas de visitas con Cloudflare Web Analytics (gratis, sin cookies). Se activa poniendo el token en config.js.
+if(CFG.cloudflareAnalytics&&!/^(localhost|127\.|192\.168\.)/.test(location.hostname)){const s=document.createElement("script");s.defer=true;s.src="https://static.cloudflareinsights.com/beacon.min.js";s.dataset.cfBeacon=JSON.stringify({token:CFG.cloudflareAnalytics,spa:true});document.head.appendChild(s)}
 load();
 })();
