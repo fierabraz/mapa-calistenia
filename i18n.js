@@ -334,7 +334,15 @@ const DICT={en:{
 "pagado hasta el {d}": "paid until {d}",
 "Quien agrega un parque recibe 1 mes gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.": "Coaches who add a park get 1 free month automatically when you approve the park; you still need to approve their profile.",
 "Inactivo: venció el {d}": "Inactive: expired on {d}",
-"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Your profile is inactive: the subscription expired on {d}, so it doesn't show on the map. Your details are still saved; pay the monthly fee and you'll show up again right away."
+"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Your profile is inactive: the subscription expired on {d}, so it doesn't show on the map. Your details are still saved; pay the monthly fee and you'll show up again right away.",
+"Banco": "Bank",
+"Tipo de cuenta": "Account type",
+"N° de cuenta": "Account no.",
+"Monto": "Amount",
+"O paga por transferencia": "Or pay by bank transfer",
+"Paga por transferencia": "Pay by bank transfer",
+"Copiar datos": "Copy details",
+"Cada mes, transfiere {m} y envía el comprobante a {e} con tu nombre. Activamos tu perfil apenas lo revisemos.": "Each month, transfer {m} and email the receipt to {e} with your name. We'll activate your profile as soon as we check it."
 },pt:{
 "{n} parque": "{n} parque",
 "{n} parques": "{n} parques",
@@ -669,7 +677,15 @@ const DICT={en:{
 "pagado hasta el {d}": "pago até {d}",
 "Quien agrega un parque recibe 1 mes gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.": "Quem adiciona um parque ganha 1 mês grátis automaticamente quando você aprova o parque; você ainda precisa aprovar o perfil.",
 "Inactivo: venció el {d}": "Inativo: venceu em {d}",
-"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Seu perfil está inativo: a assinatura venceu em {d}, então ele não aparece no mapa. Seus dados continuam salvos; pague a mensalidade e você volta a aparecer na hora."
+"Tu perfil está inactivo: la suscripción venció el {d}, así que no aparece en el mapa. Tus datos siguen guardados; paga la mensualidad y vuelves a aparecer de inmediato.": "Seu perfil está inativo: a assinatura venceu em {d}, então ele não aparece no mapa. Seus dados continuam salvos; pague a mensalidade e você volta a aparecer na hora.",
+"Banco": "Banco",
+"Tipo de cuenta": "Tipo de conta",
+"N° de cuenta": "N° da conta",
+"Monto": "Valor",
+"O paga por transferencia": "Ou pague por transferência",
+"Paga por transferencia": "Pague por transferência",
+"Copiar datos": "Copiar dados",
+"Cada mes, transfiere {m} y envía el comprobante a {e} con tu nombre. Activamos tu perfil apenas lo revisemos.": "Todo mês, transfira {m} e envie o comprovante para {e} com seu nome. Ativamos seu perfil assim que o revisarmos."
 }};
 // Comunidad: check-ins, juntadas, retos, insignias, tienda
 Object.assign(DICT.en,{

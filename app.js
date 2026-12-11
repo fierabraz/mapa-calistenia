@@ -721,8 +721,20 @@ function payBox(){
   return `<div class="paybox"><h3>${t("Suscripción mensual")}</h3>
     ${TRCFG.precio?`<div class="pprice">${esc(TRCFG.precio)}</div>`:""}
     ${TRCFG.pagoUrl?`<a class="btn primary big" href="${esc(TRCFG.pagoUrl)}" target="_blank" rel="noopener">${t("Pagar suscripción")}</a>
-      <p class="note" style="margin:0">${t("Paga con el mismo email que pusiste en tu perfil para que podamos activarlo. Puedes cancelar cuando quieras.")}</p>`
-      :`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`}
+      <p class="note" style="margin:0">${t("Paga con el mismo email que pusiste en tu perfil para que podamos activarlo. Puedes cancelar cuando quieras.")}</p>`:""}
+    ${transferBox()}
+    ${!TRCFG.pagoUrl&&!TRCFG.transferencia?`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`:""}
+  </div>`;
+}
+// Datos para pagar por transferencia (config.js → entrenadores.transferencia).
+function transferBox(){
+  const tr=TRCFG.transferencia;if(!tr)return "";
+  const rows=[[t("Nombre"),tr.nombre],["RUT",tr.rut],[t("Banco"),tr.banco],[t("Tipo de cuenta"),tr.tipo],[t("N° de cuenta"),tr.cuenta],["Email",tr.email],[t("Monto"),tr.monto]].filter(r=>r[1]);
+  const plain=rows.map(r=>r[0]+": "+r[1]).join("\n");
+  return `<div class="transfer"><h3>${TRCFG.pagoUrl?t("O paga por transferencia"):t("Paga por transferencia")}</h3>
+    <dl class="kv">${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+    <button class="btn" type="button" id="copyTr" data-copy="${esc(plain)}">${t("Copiar datos")}</button>
+    <p class="note" style="margin:0">${esc(t("Cada mes, transfiere {m} y envía el comprobante a {e} con tu nombre. Activamos tu perfil apenas lo revisemos.",{m:tr.monto||TRCFG.precio||"",e:tr.email||""}))}</p>
   </div>`;
 }
 function giftBox(m){
@@ -767,6 +779,7 @@ function renderTrainer(){
   $("#trFile").addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(!f||!/^image\//.test(f.type))return;
     if(trPhoto)URL.revokeObjectURL(trPhoto.url);trPhoto={file:f,url:URL.createObjectURL(f)};$("#trPh").innerHTML=`<img src="${esc(trPhoto.url)}" alt="">`});
   $("#trForm").addEventListener("submit",e=>{e.preventDefault();saveTrainer()});
+  const ct=$("#copyTr");ct&&ct.addEventListener("click",()=>copy(ct.dataset.copy,ct));
   const tg=$("#trGift");tg&&tg.addEventListener("click",e=>{e.preventDefault();startNew()});
   const del=$("#trDel");
   if(del)del.addEventListener("click",()=>{

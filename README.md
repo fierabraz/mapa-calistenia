@@ -76,7 +76,7 @@ Mientras no los cambies, los enlaces llevan a la búsqueda normal de Mercado Lib
 Los entrenadores publican su perfil (foto, presentación, especialidades, precio, WhatsApp/Instagram y hasta 5 parques) desde **¿Eres entrenador?** en la lista o desde la ficha de un parque (`…/#entrenador`). Su perfil aparece en esos parques **solo mientras tenga el mes pagado**. La gente los contacta gratis.
 
 1. **Activar en la base de datos**: SQL Editor → New query → pega [`supabase/entrenadores.sql`](supabase/entrenadores.sql) → Run.
-2. **Precio y enlace de pago** en `config.js`:
+2. **Precio y forma de pago** en `config.js` → `entrenadores`: `precio`, los datos de `transferencia` (se muestran al entrenador con un botón "Copiar datos" y la instrucción de enviar el comprobante por email) y, más adelante, `pagoUrl` si quieres cobrar con un enlace:
    ```js
    entrenadores: { precio: "$5.000 CLP al mes", pagoUrl: "https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..." }
    ```
