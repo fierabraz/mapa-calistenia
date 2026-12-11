@@ -107,7 +107,7 @@ function SupabaseBackend(){
   B.photoUrl=p=>sb.storage.from("fotos").getPublicUrl(p).data.publicUrl;
   // Entrenadores: la lista pública sale de la vista entrenadores_publicos (sin email); el perfil propio y el panel admin leen la tabla.
   const fromTr=r=>({id:r.id,usuario:r.usuario,nombre:r.nombre,foto:r.foto||"",bio:r.bio||"",especialidades:r.especialidades||[],precio:r.precio||"",
-    whatsapp:r.whatsapp||"",instagram:r.instagram||"",email:r.email||"",parques:r.parques||[],estado:r.estado||"aprobado",pagadoHasta:r.pagado_hasta||null,regalo:!!r.regalo,creado:Date.parse(r.creado)||0});
+    whatsapp:r.whatsapp||"",instagram:r.instagram||"",email:r.email||"",parques:r.parques||[],estado:r.estado||"aprobado",pagadoHasta:r.pagado_hasta||null,regalo:!!r.regalo,mpEstado:r.mp_estado||"",creado:Date.parse(r.creado)||0});
   const toTr=d=>({nombre:d.nombre,bio:d.bio,especialidades:d.especialidades,precio:d.precio,whatsapp:d.whatsapp,instagram:d.instagram,email:d.email,parques:d.parques});
   B.loadTrainers=async()=>chk(await sb.from("entrenadores_publicos").select("*").limit(5000)).map(fromTr);
   B.myTrainer=async()=>{if(!B.me)return null;const d=chk(await sb.from("entrenadores").select("*").eq("usuario",B.me).maybeSingle());return d?fromTr(d):null};
@@ -125,6 +125,11 @@ function SupabaseBackend(){
   };
   B.adminTrainer=async(id,patch)=>{const row={};if("estado" in patch)row.estado=patch.estado;if("pagadoHasta" in patch)row.pagado_hasta=patch.pagadoHasta;
     return fromTr(chk(await sb.from("entrenadores").update(row).eq("id",id).select().single()))};
+  // Mercado Pago (supabase/functions/mercadopago): "suscribir" devuelve el enlace de pago; "revisar" activa los meses ya cobrados.
+  B.mp=async(accion,extra)=>{await ensureUser();
+    const {data,error}=await sb.functions.invoke("mercadopago",{body:{accion,...(extra||{})}});
+    if(error){let j=null;try{j=await error.context.json()}catch(e){}throw Object.assign(new Error((j&&j.detalle)||error.message),{code:(j&&j.error)||"red"})}
+    return data};
   B.deleteTrainer=async tr=>{const {error,count}=await sb.from("entrenadores").delete({count:"exact"}).eq("id",tr.id);
     if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"});if(tr.foto)sb.storage.from("fotos").remove([tr.foto])};
   // Comunidad (supabase/comunidad.sql): apodos, check-ins, juntadas y retos con video.
@@ -812,9 +817,10 @@ function trainersBlock(id,p){
 }
 let trPhoto=null;
 async function openTrainer(parkId){
-  S.view="entrenador";S.sel=null;clearDraft();S.mine=undefined;S.trQ="";S.trOk="";trPhoto=null;
+  S.view="entrenador";S.sel=null;clearDraft();S.mine=undefined;S.trQ="";S.trOk="";S.trNote="";trPhoto=null;
   setSheet("full");render();panel.scrollTop=0;
   try{S.mine=await API.myTrainer()}catch(e){S.mine=null}
+  if(S.mine&&MPON()&&S.mine.mpEstado&&!(S.mine.estado==="aprobado"&&S.mine.pagadoHasta&&S.mine.pagadoHasta>hoyISO()))mpRevisar(false);
   S.trParks=S.mine?S.mine.parques.filter(x=>S.parks.has(x)):[];
   if(parkId&&!S.trParks.includes(parkId)&&S.trParks.length<MAX_TR_PARKS)S.trParks.push(parkId);
   if(S.view==="entrenador")renderTrainer();
@@ -828,14 +834,50 @@ function trStatus(m){
   if(m.regalo)return `<div class="banner ok">🎁 ${esc(t("Tienes 1 mes de regalo por agregar un parque. Tu perfil se publica cuando lo revisemos, hasta el {d}.",{d:fmtISO(m.pagadoHasta)}))}</div>`;
   return `<div class="banner">${t("Recibimos tu perfil. Se publica cuando lo revisemos y se confirme el primer pago.")}</div>`;
 }
-function payBox(){
+const MPON=()=>!!(TRCFG.mercadoPago&&API.mp);
+// Pago con Mercado Pago: suscripción que se cobra sola cada mes y activa el perfil sin intervención.
+function mpBox(m){
+  if(!MPON())return "";
+  if(m.mpEstado==="authorized")return `<div class="banner ok">✓ ${t("Suscripción activa con Mercado Pago: se cobra sola cada mes y tu perfil se renueva solo. Puedes cancelarla en tu cuenta de Mercado Pago → Suscripciones.")}</div>
+    <button class="btn" type="button" id="mpCheck">${t("Revisar pago")}</button>`;
+  return `<label class="f" for="mpEmail">${t("Email de tu cuenta de Mercado Pago")} <span class="hint">${t("Tiene que ser el mismo con el que entras a Mercado Pago.")}</span>
+      <input type="email" id="mpEmail" maxlength="120" autocomplete="email" value="${esc(m.email||"")}"></label>
+    <button class="btn primary big" type="button" id="mpPay">${t("Pagar con Mercado Pago")}</button>
+    <p class="note" style="margin:0" id="mpMsg">${t("Se cobra cada mes de forma automática con tarjeta o saldo de Mercado Pago. Tu perfil se activa solo apenas se apruebe el pago. Puedes cancelar cuando quieras.")}</p>
+    ${m.mpEstado==="pending"?`<button class="btn" type="button" id="mpCheck">${t("Ya pagué: revisar pago")}</button>`:""}`;
+}
+function bindMp(){
+  const msg=$("#mpMsg"),pay=$("#mpPay"),em=$("#mpEmail"),chk=$("#mpCheck");
+  em&&em.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();pay.click()}});
+  pay&&pay.addEventListener("click",async()=>{
+    const email=em.value.trim();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){msg.innerHTML=`<span class="err">${t("Escribe un email válido.")}</span>`;em.focus();return}
+    pay.disabled=true;pay.textContent=t("Abriendo Mercado Pago…");
+    try{const r=await API.mp("suscribir",{email});if(!r||!r.url)throw new Error("sin url");location.href=r.url}
+    catch(e){pay.disabled=false;pay.textContent=t("Pagar con Mercado Pago");
+      msg.innerHTML=`<span class="err">${e.code==="ya_activa"?t("Ya tienes una suscripción activa."):t("No se pudo abrir Mercado Pago. Inténtalo de nuevo o paga por transferencia.")}</span>`}
+  });
+  chk&&chk.addEventListener("click",async()=>{chk.disabled=true;chk.textContent=t("Revisando…");await mpRevisar(true);
+    if(S.view==="entrenador"&&$("#mpCheck")){const b=$("#mpCheck");b.disabled=false;b.textContent=t("Revisar pago")}});
+}
+// Pregunta a Mercado Pago por cobros que aún no se hayan anotado (por si el aviso automático tarda) y recarga el perfil.
+async function mpRevisar(avisar){
+  try{const r=await API.mp("revisar");
+    if(r&&r.nuevos||avisar){S.mine=await API.myTrainer();try{S.trainers=await API.loadTrainers()}catch(e){}saveCache();
+      if(r&&r.nuevos){S.trOk=t("¡Pago recibido! Tu perfil quedó activo.");S.trNote=""}
+      else if(avisar){S.trOk="";S.trNote=t("Todavía no vemos un pago aprobado. Mercado Pago puede tardar unos minutos.")}
+      if(S.view==="entrenador")renderTrainer()}}
+  catch(e){if(avisar&&S.view==="entrenador"){S.trOk="";S.trNote=t("No se pudo revisar el pago. Inténtalo de nuevo en un rato.");renderTrainer()}}
+}
+function payBox(m){
   if(API.demo)return "";
   return `<div class="paybox"><h3>${t("Suscripción mensual")}</h3>
     ${TRCFG.precio?`<div class="pprice">${esc(TRCFG.precio)}</div>`:""}
-    ${TRCFG.pagoUrl?`<a class="btn primary big" href="${esc(TRCFG.pagoUrl)}" target="_blank" rel="noopener">${t("Pagar suscripción")}</a>
+    ${mpBox(m)}
+    ${!MPON()&&TRCFG.pagoUrl?`<a class="btn primary big" href="${esc(TRCFG.pagoUrl)}" target="_blank" rel="noopener">${t("Pagar suscripción")}</a>
       <p class="note" style="margin:0">${t("Paga con el mismo email que pusiste en tu perfil para que podamos activarlo. Puedes cancelar cuando quieras.")}</p>`:""}
     ${transferBox()}
-    ${!TRCFG.pagoUrl&&!TRCFG.transferencia?`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`:""}
+    ${!MPON()&&!TRCFG.pagoUrl&&!TRCFG.transferencia?`<p class="note" style="margin:0">${t("Te escribiremos al email de tu perfil para coordinar el pago.")}</p>`:""}
   </div>`;
 }
 // Datos para pagar por transferencia (config.js → entrenadores.transferencia).
@@ -843,7 +885,7 @@ function transferBox(){
   const tr=TRCFG.transferencia;if(!tr)return "";
   const rows=[[t("Nombre"),tr.nombre],["RUT",tr.rut],[t("Banco"),tr.banco],[t("Tipo de cuenta"),tr.tipo],[t("N° de cuenta"),tr.cuenta],["Email",tr.email],[t("Monto"),tr.monto]].filter(r=>r[1]);
   const plain=rows.map(r=>r[0]+": "+r[1]).join("\n");
-  return `<div class="transfer"><h3>${TRCFG.pagoUrl?t("O paga por transferencia"):t("Paga por transferencia")}</h3>
+  return `<div class="transfer"><h3>${MPON()||TRCFG.pagoUrl?t("O paga por transferencia"):t("Paga por transferencia")}</h3>
     <dl class="kv">${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
     <button class="btn" type="button" id="copyTr" data-copy="${esc(plain)}">${t("Copiar datos")}</button>
     <p class="note" style="margin:0">${esc(t("Cada mes, transfiere {m} y envía el comprobante a {e} con tu nombre. Activamos tu perfil apenas lo revisemos.",{m:tr.monto||TRCFG.precio||"",e:tr.email||""}))}</p>
@@ -863,9 +905,9 @@ function renderTrainer(){
   panel.innerHTML=`<form class="view" id="trForm" novalidate>
     <button class="back" type="button" id="back">← ${t("Volver")}</button>
     <div><div class="eyebrow">${t("Entrenadores")}</div><h2>${m?t("Tu perfil de entrenador"):t("Publica tu perfil de entrenador")}</h2></div>
-    ${S.trOk?`<div class="banner ok">✓ ${esc(S.trOk)}</div>`:""}
+    ${S.trOk?`<div class="banner ok">✓ ${esc(S.trOk)}</div>`:""}${S.trNote?`<div class="banner">${esc(S.trNote)}</div>`:""}
     ${giftBox(m)}
-    ${m?trStatus(m)+payBox():`<p class="note" style="margin:0">${t("Tu perfil aparece en la ficha de los parques donde das clases. La gente te escribe directo por WhatsApp o Instagram, sin comisiones.")}${TRCFG.precio?" "+esc(t("Cuesta {p}.",{p:TRCFG.precio})):""}</p>`}
+    ${m?trStatus(m)+payBox(m):`<p class="note" style="margin:0">${t("Tu perfil aparece en la ficha de los parques donde das clases. La gente te escribe directo por WhatsApp o Instagram, sin comisiones.")}${TRCFG.precio?" "+esc(t("Cuesta {p}.",{p:TRCFG.precio})):""}</p>`}
     <h3>${t("1. Sobre ti")}</h3>
     <div class="trphoto"><button type="button" class="slot round" id="trPh" aria-label="${esc(t("Foto de perfil"))}">${ph?`<img src="${esc(ph)}" alt="">`:t("+ Foto")}</button>
       <span class="note">${t("Una foto tuya, de frente y con buena luz.")}</span></div>
@@ -892,6 +934,7 @@ function renderTrainer(){
     if(trPhoto)URL.revokeObjectURL(trPhoto.url);trPhoto={file:f,url:URL.createObjectURL(f)};$("#trPh").innerHTML=`<img src="${esc(trPhoto.url)}" alt="">`});
   $("#trForm").addEventListener("submit",e=>{e.preventDefault();saveTrainer()});
   const ct=$("#copyTr");ct&&ct.addEventListener("click",()=>copy(ct.dataset.copy,ct));
+  bindMp();
   const tg=$("#trGift");tg&&tg.addEventListener("click",e=>{e.preventDefault();startNew()});
   const del=$("#trDel");
   if(del)del.addEventListener("click",()=>{
@@ -939,7 +982,7 @@ async function saveTrainer(){
     S.mine=await API.saveTrainer(d,blob,was);
     if(trPhoto){URL.revokeObjectURL(trPhoto.url);trPhoto=null}
     try{S.trainers=await API.loadTrainers()}catch(e){}
-    S.trOk=was?t("Cambios guardados."):API.demo?t("Listo, tu perfil ya aparece en los parques que elegiste."):t("Listo, recibimos tu perfil. Ahora paga la suscripción para publicarlo.");
+    S.trNote="";S.trOk=was?t("Cambios guardados."):API.demo?t("Listo, tu perfil ya aparece en los parques que elegiste."):t("Listo, recibimos tu perfil. Ahora paga la suscripción para publicarlo.");
     saveCache();renderTrainer();panel.scrollTop=0;
   }catch(e){
     const c=e&&e.code,m=String(e&&e.message||"");
@@ -992,9 +1035,11 @@ function adminTrainers(){
   const st=x=>x.estado==="pendiente"?t("Pendiente"):x.estado==="pausado"?t("Pausado"):x.pagadoHasta&&x.pagadoHasta>=h?t("Publicado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):x.pagadoHasta?t("Inactivo: venció el {d}",{d:fmtISO(x.pagadoHasta)}):t("Aprobado, sin pago");
   const stp=x=>x.estado==="pendiente"&&x.pagadoHasta&&x.pagadoHasta>=h?" · "+t("pagado hasta el {d}",{d:fmtISO(x.pagadoHasta)}):"";
   return `<h3>${t("Entrenadores")} (${list.length})</h3>
+    ${MPON()?`<p class="note" style="margin:0">${t("Quien paga con Mercado Pago se activa solo: cada cobro aprobado suma 1 mes y aprueba el perfil si estaba pendiente.")}</p>
+      <button class="btn" type="button" id="mpAll">${t("Revisar pagos de Mercado Pago")}</button>`:""}
     <p class="note" style="margin:0">${t("Cuando te llegue un pago, busca el email y pulsa “+1 mes”. El perfil sale en el mapa hasta esa fecha.")} ${t("Quien agrega un parque recibe 1 mes gratis automáticamente al aprobarle el parque; igual tienes que aprobar su perfil.")}</p>
     ${list.length?`<div class="list">${list.map(x=>`<div class="modrow">
-      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x)+stp(x))}</span>${x.regalo?` <span class="tag coach">🎁 ${t("Regalo 1 mes")}</span>`:""}<br>
+      <div><b>${esc(x.nombre)}</b> <span class="tag${x.estado==="pendiente"?" warn":""}">${esc(st(x)+stp(x))}</span>${x.regalo?` <span class="tag coach">🎁 ${t("Regalo 1 mes")}</span>`:""}${x.mpEstado?` <span class="tag${x.mpEstado==="authorized"?" coach":""}">${esc(mpLabel(x.mpEstado))}</span>`:""}<br>
       <span class="note">${esc(x.email)}${x.whatsapp?" · +"+esc(x.whatsapp):""}${x.instagram?" · @"+esc(x.instagram):""}</span><br>
       <span class="note">${esc(x.parques.map(id=>S.parks.get(id)?.nombre).filter(Boolean).join(", ")||t("Sin parques"))}</span>
       ${x.bio?`<p class="note" style="margin:4px 0 0;white-space:pre-line">${esc(x.bio)}</p>`:""}</div>
@@ -1002,7 +1047,12 @@ function adminTrainers(){
       ${x.estado!=="pausado"?`<button class="btn" type="button" data-trpausa="${esc(x.id)}">${t("Pausar")}</button>`:""}
       <button class="btn danger ghost" type="button" data-trdel="${esc(x.id)}">${t("Borrar")}</button></div></div>`).join("")}</div>`:`<p class="muted">${t("Todavía no hay entrenadores.")}</p>`}`;
 }
+const mpLabel=e=>e==="authorized"?t("Mercado Pago: activa"):e==="pending"?t("Mercado Pago: sin pagar"):e==="paused"?t("Mercado Pago: pausada"):e==="cancelled"?t("Mercado Pago: cancelada"):"Mercado Pago: "+e;
 function bindAdminTrainers(){
+  const ma=$("#mpAll");ma&&ma.addEventListener("click",async()=>{ma.disabled=true;ma.textContent=t("Revisando…");
+    try{const r=await API.mp("revisar");S.allTr=await API.allTrainers();try{S.trainers=await API.loadTrainers()}catch(e){}saveCache();render();
+      const b=$("#mpAll");b&&flash(b,t("{n} pagos nuevos",{n:r&&r.nuevos||0}))}
+    catch(e){ma.disabled=false;ma.textContent=t("Revisar pagos de Mercado Pago");flash(ma,t("No se pudo revisar"))}});
   const upd=async(b,id,patch)=>{try{const n=await API.adminTrainer(id,patch);S.allTr=S.allTr.map(x=>x.id===id?n:x);try{S.trainers=await API.loadTrainers()}catch(e){}saveCache();render()}catch(e){flash(b,t("No se pudo guardar"))}};
   panel.querySelectorAll("[data-trmes]").forEach(b=>b.addEventListener("click",()=>{const x=S.allTr.find(y=>y.id===b.dataset.trmes);if(x)upd(b,x.id,{estado:"aprobado",pagadoHasta:sumarMes(x.pagadoHasta)})}));
   panel.querySelectorAll("[data-trok]").forEach(b=>b.addEventListener("click",()=>upd(b,b.dataset.trok,{estado:"aprobado"})));
