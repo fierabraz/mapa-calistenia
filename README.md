@@ -135,6 +135,12 @@ Dos partes, las dos gratis:
    2. Escribe `mapacalistenia.cl` y elige la opción manual (**Manage site** → código JS), porque los registros DNS están en gris (DNS only) por GitHub Pages: la activación automática solo sirve con la nube naranja.
    3. Copia el valor de `"token"` del código que te muestra y pégalo en `config.js`, en `cloudflareAnalytics`. Las páginas de parques para Google lo toman de ahí en la siguiente pasada de la acción diaria.
    4. Los números aparecen en Web Analytics unos minutos después de las primeras visitas.
+   5. **Verlas en "Moderar"** (opcional, para no tener que entrar a Cloudflare):
+      1. Cloudflare → tu foto arriba a la derecha → **My Profile → API Tokens → Create Token → Create Custom Token**. Nombre: `Mapa Calistenia estadísticas`. Permiso: **Account · Account Analytics · Read**. Account Resources: tu cuenta. **Continue → Create Token** y copia el token.
+      2. Copia tu **Account ID**: es el número largo que aparece en la dirección del panel (`dash.cloudflare.com/<ACCOUNT_ID>/...`).
+      3. Supabase → **Edge Functions → Deploy a new function → Via Editor**. Nombre: `estadisticas`. Pega [`supabase/functions/estadisticas/index.ts`](supabase/functions/estadisticas/index.ts) → **Deploy function**. En sus detalles desactiva **Verify JWT** (la función revisa sola que seas admin).
+      4. **Edge Functions → Secrets**: `CF_API_TOKEN` = el token del paso 1 y `CF_ACCOUNT_ID` = el número del paso 2. Si "Moderar" dice que no encuentra el sitio, agrega también `CF_SITE_TAG` (sale en la dirección de Web Analytics, después de `siteTag~in=`).
+      5. En **Moderar → Visitas de la web** ves visitas, páginas vistas, un gráfico por día, países, de dónde llegan y si es celular o computador (últimos 7 o 30 días).
 2. **Parques más vistos.** Ejecuta `supabase/vistas.sql` en Supabase (SQL Editor → pega → Run). Desde ese momento la web suma una vista cada vez que alguien abre la ficha de un parque, y en **Moderar** ves la lista de los más vistos en los últimos 30 días. Tus propias visitas como administración no cuentan.
 
 ## Avisos por correo (parques nuevos y entrenadores)
