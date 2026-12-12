@@ -306,3 +306,10 @@ a.brand:hover h1{color:var(--accent)}
 .transfer .btn{align-self:flex-start}
 .phrow{flex-direction:row;align-items:flex-start}
 .pthumb{width:84px;height:84px;object-fit:cover;border-radius:8px;flex:none;display:block;background:var(--bg)}
+
+/* Moderar: visitas de la web (Cloudflare) */
+.wnums{display:flex;gap:24px}.wnums div{display:flex;flex-direction:column}.wnums strong{font-size:28px;font-weight:900;line-height:1.1}
+.wbars{display:flex;align-items:flex-end;gap:2px;height:72px;padding:4px 0;border-bottom:1px solid var(--line)}
+.wbars span{flex:1;min-width:2px;background:var(--accent);border-radius:2px 2px 0 0}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;font-size:14px}
+.wtop{margin:6px 0 0;padding-left:18px}.wtop li{margin:2px 0}.wtop li span:last-child{float:right;color:var(--muted);margin-left:8px}
