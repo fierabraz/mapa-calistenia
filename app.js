@@ -157,6 +157,13 @@ function SupabaseBackend(){
   // Vistas por parque (supabase/vistas.sql): sumar no necesita cuenta; leer, solo la administración.
   B.addView=async parque=>{await sb.rpc("sumar_vista",{p_parque:parque})};
   B.topViews=async dias=>chk(await sb.rpc("parques_mas_vistos",{dias}));
+  // Visitas de la web desde Cloudflare Web Analytics (Edge Function supabase/functions/estadisticas, solo admin).
+  B.webStats=async dias=>{
+    const {data,error}=await sb.functions.invoke("estadisticas",{body:{dias}});
+    if(error){let m="";try{m=(await error.context.json()).error||""}catch(e){}
+      throw Object.assign(new Error(m||error.message),{code:m?"cf":"off"})}
+    return data;
+  };
   // Fotos de visitantes en parques existentes (supabase/fotos-visitantes.sql): quedan pendientes hasta que la administración las aprueba.
   const fromFp=r=>({id:r.id,parque:r.parque,usuario:r.usuario,ruta:r.ruta,creado:Date.parse(r.creado)||0});
   B.addPhotos=async(parque,blobs,progress)=>{
@@ -238,6 +245,7 @@ function DemoBackend(){
   B.deleteMarca=async id=>{const d=readC();d.marcas=d.marcas.filter(m=>m.id!==id);writeC(d)};
   B.addView=async()=>{};
   B.topViews=async()=>[];
+  B.webStats=async()=>{throw Object.assign(new Error("demo"),{code:"off"})};
   // En modo demostración las fotos nuevas se agregan al parque al momento.
   B.addPhotos=async(parque,blobs,progress)=>{
     const db=read();const p=db.parks[parque];if(!p)throw new Error("not found");
@@ -467,10 +475,11 @@ const parkUrl=id=>location.origin+location.pathname+"#p-"+id;
 /* =====================================================================
    Vistas
    ===================================================================== */
+// "Moderar (n)": n = parques, avisos y entrenadores por revisar.
+function modLabel(){const n=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;return t("Moderar")+(n?" ("+n+")":"")}
 function render(){
   $("#count").textContent=S.loaded?nParks(S.parks.size):(S.error?t("Sin conexión"):t("Cargando…"));
-  const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;
-  const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=t("Moderar")+(pend?" ("+pend+")":"");
+  const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=modLabel();
   syncMap();
   if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else if(S.view==="entrenador")renderTrainer();
   else if(S.view==="retos")renderRetos();else if(S.view==="perfil")renderPerfil();else if(S.view==="tienda")renderTienda();else renderList();
@@ -507,6 +516,7 @@ function renderList(){
     ${demoBanner()}${offlineBanner()}
     <div class="search"><input type="search" id="q" placeholder="${esc(t("Buscar parque, ciudad o país"))}" value="${esc(S.q)}" aria-label="${esc(t("Buscar parques"))}" enterkeyhint="search"><button class="btn" type="button" id="near">${svgI("locate",16)} ${t("Cerca de mí")}</button></div>
     <div class="note" id="geoNote"${S.geoMsg?"":" hidden"}>${esc(S.geoMsg)}</div>
+    ${API.admin?`<button class="btn adminbar" type="button" id="goAdmin">🛡 ${esc(modLabel())}</button>`:""}
     ${navRow()}
     ${q||nf?"":nearCard()+juntadasCerca()}
     <details class="filters" id="filters"${nf||S.filtersOpen?" open":""}><summary>${t("Filtros")}${nf?` (${nf})`:""}</summary>
@@ -521,7 +531,7 @@ function renderList(){
     ${body}
     ${q||nf?"":countryCta()}
     <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
-    ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
+    ${API.demo?"":`<p class="note foot"><a href="#admin" id="adminLink">${API.admin?esc(modLabel()):t("Acceso de moderación")}</a></p>`}
     </div>`;
   const qi=$("#q");
   qi.addEventListener("input",()=>{S.q=qi.value;const pos=qi.selectionStart;renderList();const n=$("#q");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}});
@@ -539,7 +549,7 @@ function renderList(){
   const al=$("#adminLink");al&&al.addEventListener("click",e=>{e.preventDefault();openAdmin()});
   const tl=$("#trLink");tl&&tl.addEventListener("click",()=>openTrainer());
   const on=(sel,fn)=>{const el=$(sel);el&&el.addEventListener("click",fn)};
-  on("#near3",nearMe);on("#goRetos",()=>openRetos());on("#goPerfil",openPerfil);on("#goTienda",openTienda);
+  on("#near3",nearMe);on("#goRetos",()=>openRetos());on("#goPerfil",openPerfil);on("#goTienda",openTienda);on("#goAdmin",openAdmin);
   on("#ctryAdd",startNew);on("#ctryRank",()=>openRetos("parques"));
   panel.querySelectorAll("[data-id3]").forEach(b=>b.addEventListener("click",()=>openPark(b.dataset.id3)));
   panel.querySelectorAll("[data-jopen]").forEach(b=>{const go=()=>{openPark(b.dataset.jopen);S.tab="juntadas";renderDetail()};b.addEventListener("click",go);b.addEventListener("keydown",e=>{if(e.key==="Enter")go()})});
@@ -992,6 +1002,25 @@ async function saveTrainer(){
       :/entrenadores/.test(m)&&/exist|schema cache/i.test(m)?t("La sección de entrenadores aún no está activada en la base de datos."):t("No se pudo guardar tu perfil. Inténtalo de nuevo."));
   }
 }
+// Visitas de toda la web (Cloudflare Web Analytics), con selector de 7 o 30 días.
+function adminWeb(){
+  const W=S.web||(S.web={dias:7,data:undefined});
+  if(W.data===undefined){W.data=null;const d=W.dias;API.webStats(d).then(r=>{if(W.dias===d)W.data=r},e=>{if(W.dias===d)W.data={err:e.code==="cf"?e.message:"off"}}).then(()=>{if(S.view==="admin"&&API.admin)renderAdmin()})}
+  const sel=[7,30].map(n=>`<button class="btn${W.dias===n?" primary":""}" type="button" data-webdias="${n}">${t("{n} días",{n})}</button>`).join("");
+  const head=`<h3>${t("Visitas de la web")}</h3><div class="row">${sel}</div>`;
+  const x=W.data;
+  if(x===null)return head+`<p class="muted">${t("Cargando…")}</p>`;
+  if(x.err==="off")return head+`<div class="banner warn">${t("Falta conectar Cloudflare: sigue los pasos de “Estadísticas de visitas” en el README.")}</div>`;
+  if(x.err)return head+`<div class="banner warn">${t("Cloudflare no respondió:")} ${esc(x.err)}</div>`;
+  const nf=n=>Number(n||0).toLocaleString(lang);
+  const max=Math.max(1,...x.porDia.map(d=>d.visitas));
+  const top=(titulo,xs,vacio)=>`<div><b>${titulo}</b>${xs.length?`<ol class="wtop">${xs.map(i=>`<li><span>${esc(i.nombre||vacio)}</span><span>${nf(i.visitas)}</span></li>`).join("")}</ol>`:`<p class="note">—</p>`}</div>`;
+  const pais=c=>{try{return /^[A-Z]{2}$/.test(c)?new Intl.DisplayNames([lang],{type:"region"}).of(c):c}catch(e){return c}};
+  const EQ={desktop:t("Computador"),mobile:t("Celular"),tablet:t("Tablet")};
+  return head+`<div class="wnums"><div><strong>${nf(x.visitas)}</strong><span class="note">${t("visitas")}</span></div><div><strong>${nf(x.paginas)}</strong><span class="note">${t("páginas vistas")}</span></div></div>
+    ${x.porDia.length?`<div class="wbars" role="img" aria-label="${esc(t("Visitas por día"))}">${x.porDia.map(d=>`<span style="height:${Math.max(2,Math.round(d.visitas/max*100))}%" title="${esc(fmtISO(d.dia)+": "+nf(d.visitas))}"></span>`).join("")}</div>`:""}
+    <div class="wgrid">${top(t("Países"),x.paises.map(i=>({...i,nombre:pais(i.nombre)})),"?")}${top(t("De dónde llegan"),x.origen,t("Directo"))}${top(t("Equipo"),x.equipos.map(i=>({...i,nombre:EQ[i.nombre]||i.nombre})),"?")}</div>`;
+}
 // Parques más vistos en los últimos 30 días (supabase/vistas.sql). Se cargan al abrir "Moderar".
 function adminViews(){
   if(S.vistas===undefined){S.vistas=null;API.topViews(30).then(r=>{S.vistas=r||[]},()=>{S.vistas="off"}).then(()=>{if(S.view==="admin"&&API.admin)renderAdmin()})}
@@ -1001,7 +1030,7 @@ function adminViews(){
   const rows=S.vistas.filter(v=>S.parks.has(v.parque)).slice(0,15);
   if(!rows.length)return head+`<p class="muted">${t("Todavía no hay vistas.")}</p>`;
   return head+`<div class="list">${rows.map(v=>{const p=S.parks.get(v.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(v.parque)}"><b>${esc(p.nombre)}</b><br><span class="note">${esc([p.ciudad,p.pais].filter(Boolean).join(", "))} · ${t(+v.vistas===1?"{n} vista":"{n} vistas",{n:v.vistas})}</span></button></div>`}).join("")}</div>
-    <p class="note" style="margin:0">${t("Las visitas de toda la web (personas, países y de dónde llegan) están en Cloudflare → Web Analytics.")}</p>`;
+`;
 }
 // Fotos que los visitantes agregaron a parques existentes (supabase/fotos-visitantes.sql).
 function adminPhotos(){
@@ -1526,6 +1555,7 @@ function renderAdmin(){
     ${reps.length?`<div class="list">${reps.map(c=>{const p=S.parks.get(c.parque);return `<div class="modrow"><button type="button" class="linkish" data-open="${esc(c.parque)}"><b>⚠ ${esc(t(TIPOS[c.tipo]))}</b> · ${esc(p?p.nombre:t("Parque borrado"))}<br><span class="note">${fmtDate(c.creado)}${c.texto?" · “"+esc(c.texto)+"”":""}</span></button>
       <div class="row"><button class="btn" type="button" data-res="${esc(c.id)}">${t("Marcar resuelto")}</button></div></div>`}).join("")}</div>`:`<p class="muted">${t("No hay avisos abiertos.")}</p>`}
     ${S.comOff?`<div class="banner warn">${t("Falta activar la comunidad (check-ins, juntas y retos): ejecuta supabase/comunidad.sql en Supabase.")}</div>`:""}
+    ${adminWeb()}
     ${adminViews()}
     ${adminTrainers()}
     <button class="btn ghost" type="button" id="logout">${t("Cerrar sesión de administración")}</button>
@@ -1541,7 +1571,8 @@ function renderAdmin(){
   }));
   bindAdminPhotos();
   bindAdminTrainers();
-  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];S.vistas=undefined;S.pendAll=undefined;S.pendPh={};await load()});
+  panel.querySelectorAll("[data-webdias]").forEach(b=>b.addEventListener("click",()=>{S.web={dias:+b.dataset.webdias,data:undefined};renderAdmin()}));
+  $("#logout").addEventListener("click",async()=>{await API.logout();S.view="lista";S.allTr=[];S.vistas=undefined;S.web=undefined;S.pendAll=undefined;S.pendPh={};await load()});
 }
 async function afterLogin(){await load();if(API.admin)openAdmin();else render()}
 
