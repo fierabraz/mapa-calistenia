@@ -527,6 +527,7 @@ function renderList(){
     ${q||nf?"":countryCta()}
     <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo?"":`<p class="note foot"><a href="#admin" id="adminLink">${API.admin?esc(modLabel()):t("Acceso de moderación")}</a></p>`}
+    ${contacto()}
     </div>`;
   const qi=$("#q");
   qi.addEventListener("input",()=>{S.q=qi.value;const pos=qi.selectionStart;renderList();const n=$("#q");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}});
@@ -549,6 +550,9 @@ function renderList(){
   panel.querySelectorAll("[data-id3]").forEach(b=>b.addEventListener("click",()=>openPark(b.dataset.id3)));
   panel.querySelectorAll("[data-jopen]").forEach(b=>{const go=()=>{openPark(b.dataset.jopen);S.tab="juntadas";renderDetail()};b.addEventListener("click",go);b.addEventListener("keydown",e=>{if(e.key==="Enter")go()})});
 }
+// Contacto discreto al pie (config.js → contacto).
+function contacto(){const c=CFG.contacto;if(!c||!c.whatsapp)return "";const n=String(c.whatsapp).replace(/\D/g,"");
+  return `<p class="note foot contacto">${esc(c.nombre||"")} · <a href="https://wa.me/${n}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsappVisible||"+"+n)}</a></p>`}
 function navRow(){
   const st=comOn()?streak():null,shop=shopItems().length;
   if(!st&&!shop)return "";

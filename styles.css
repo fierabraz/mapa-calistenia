@@ -317,3 +317,4 @@ a.brand:hover h1{color:var(--accent)}
 /* Botón "Moderar" dentro del panel: en celular el del encabezado no cabe. */
 .adminbar{width:100%}
 @media (min-width:701px){.adminbar{display:none}}
+.foot.contacto{margin-top:2px;font-size:12px;opacity:.75}
