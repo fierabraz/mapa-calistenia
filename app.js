@@ -470,10 +470,11 @@ const parkUrl=id=>location.origin+location.pathname+"#p-"+id;
 /* =====================================================================
    Vistas
    ===================================================================== */
+// "Moderar (n)": n = parques, avisos y entrenadores por revisar.
+function modLabel(){const n=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;return t("Moderar")+(n?" ("+n+")":"")}
 function render(){
   $("#count").textContent=S.loaded?nParks(S.parks.size):(S.error?t("Sin conexión"):t("Cargando…"));
-  const pend=[...S.parks.values()].filter(p=>p.estado==="pendiente").length+S.reports.length+S.allTr.filter(x=>x.estado==="pendiente").length;
-  const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=t("Moderar")+(pend?" ("+pend+")":"");
+  const ab=$("#adminBtn");ab.hidden=!API.admin;ab.textContent=modLabel();
   syncMap();
   if(S.view==="detalle")renderDetail();else if(S.view==="nuevo")renderNew();else if(S.view==="admin")renderAdmin();else if(S.view==="entrenador")renderTrainer();
   else if(S.view==="retos")renderRetos();else if(S.view==="perfil")renderPerfil();else if(S.view==="tienda")renderTienda();else renderList();
@@ -510,6 +511,7 @@ function renderList(){
     ${demoBanner()}${offlineBanner()}
     <div class="search"><input type="search" id="q" placeholder="${esc(t("Buscar parque, ciudad o país"))}" value="${esc(S.q)}" aria-label="${esc(t("Buscar parques"))}" enterkeyhint="search"><button class="btn" type="button" id="near">${svgI("locate",16)} ${t("Cerca de mí")}</button></div>
     <div class="note" id="geoNote"${S.geoMsg?"":" hidden"}>${esc(S.geoMsg)}</div>
+    ${API.admin?`<button class="btn adminbar" type="button" id="goAdmin">🛡 ${esc(modLabel())}</button>`:""}
     ${navRow()}
     ${q||nf?"":nearCard()+juntadasCerca()}
     <details class="filters" id="filters"${nf||S.filtersOpen?" open":""}><summary>${t("Filtros")}${nf?` (${nf})`:""}</summary>
@@ -524,7 +526,7 @@ function renderList(){
     ${body}
     ${q||nf?"":countryCta()}
     <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
-    ${API.demo||API.admin?"":`<p class="note foot"><a href="#admin" id="adminLink">${t("Acceso de moderación")}</a></p>`}
+    ${API.demo?"":`<p class="note foot"><a href="#admin" id="adminLink">${API.admin?esc(modLabel()):t("Acceso de moderación")}</a></p>`}
     </div>`;
   const qi=$("#q");
   qi.addEventListener("input",()=>{S.q=qi.value;const pos=qi.selectionStart;renderList();const n=$("#q");n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}});
@@ -542,7 +544,7 @@ function renderList(){
   const al=$("#adminLink");al&&al.addEventListener("click",e=>{e.preventDefault();openAdmin()});
   const tl=$("#trLink");tl&&tl.addEventListener("click",()=>openTrainer());
   const on=(sel,fn)=>{const el=$(sel);el&&el.addEventListener("click",fn)};
-  on("#near3",nearMe);on("#goRetos",()=>openRetos());on("#goPerfil",openPerfil);on("#goTienda",openTienda);
+  on("#near3",nearMe);on("#goRetos",()=>openRetos());on("#goPerfil",openPerfil);on("#goTienda",openTienda);on("#goAdmin",openAdmin);
   on("#ctryAdd",startNew);on("#ctryRank",()=>openRetos("parques"));
   panel.querySelectorAll("[data-id3]").forEach(b=>b.addEventListener("click",()=>openPark(b.dataset.id3)));
   panel.querySelectorAll("[data-jopen]").forEach(b=>{const go=()=>{openPark(b.dataset.jopen);S.tab="juntadas";renderDetail()};b.addEventListener("click",go);b.addEventListener("keydown",e=>{if(e.key==="Enter")go()})});

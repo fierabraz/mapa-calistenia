@@ -313,3 +313,7 @@ a.brand:hover h1{color:var(--accent)}
 .wbars span{flex:1;min-width:2px;background:var(--accent);border-radius:2px 2px 0 0}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;font-size:14px}
 .wtop{margin:6px 0 0;padding-left:18px}.wtop li{margin:2px 0}.wtop li span:last-child{float:right;color:var(--muted);margin-left:8px}
+
+/* Botón "Moderar" dentro del panel: en celular el del encabezado no cabe. */
+.adminbar{width:100%}
+@media (min-width:701px){.adminbar{display:none}}
