@@ -513,7 +513,7 @@ function renderList(){
     <div class="note" id="geoNote"${S.geoMsg?"":" hidden"}>${esc(S.geoMsg)}</div>
     ${API.admin?`<button class="btn adminbar" type="button" id="goAdmin">🛡 ${esc(modLabel())}</button>`:""}
     ${navRow()}
-    ${q||nf?"":nearCard()+juntadasCerca()}
+    ${q||nf?"":coachCta()+nearCard()+juntadasCerca()}
     <details class="filters" id="filters"${nf||S.filtersOpen?" open":""}><summary>${t("Filtros")}${nf?` (${nf})`:""}</summary>
       <div class="fgroup"><span class="flabel">${t("Valoración mínima")}</span>
         <div class="chips">${[[0,t("Cualquiera")],[3,"★ 3+"],[4,"★ 4+"],[4.5,"★ "+fmtAvg(4.5)+"+"]].map(([v,l])=>`<button type="button" class="chip" data-stars="${v}" aria-pressed="${S.minStars===v}">${esc(l)}</button>`).join("")}</div></div>
@@ -525,7 +525,6 @@ function renderList(){
       <label>${t("Ordenar:")} <select id="sort"><option value="cerca"${S.sort==="cerca"?" selected":""}>${S.myPos?t("Más cerca de ti"):t("Cerca del centro del mapa")}</option><option value="valorados"${S.sort==="valorados"?" selected":""}>${t("Mejor valorados")}</option><option value="recientes"${S.sort==="recientes"?" selected":""}>${t("Más recientes")}</option></select></label></div>
     ${body}
     ${q||nf?"":countryCta()}
-    <div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn primary" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>
     ${API.demo?"":`<p class="note foot"><a href="#admin" id="adminLink">${API.admin?esc(modLabel()):t("Acceso de moderación")}</a></p>`}
     ${contacto()}
     </div>`;
@@ -1136,6 +1135,8 @@ async function autoLocate(fit){
     if(S.view==="lista")renderList();
   },()=>{},{enableHighAccuracy:false,timeout:15000,maximumAge:300000});
 }
+// Aviso para entrenadores: arriba de la lista para que se vea sin hacer scroll.
+const coachCta=()=>`<div class="coach-cta"><div><b>${t("¿Eres entrenador?")}</b><br><span class="note">${t("Aparece en los parques donde das clases y recibe alumnos por WhatsApp o Instagram.")} <b>${t("Agrega un parque nuevo y te regalamos 1 mes.")}</b></span></div><button class="btn" type="button" id="trLink">${t("Publicar mi perfil")}</button></div>`;
 function nearCard(){
   if(!S.loaded||!S.parks.size)return "";
   if(!S.myPos)return `<div class="nearcard"><div><b>${t("¿Cuál es el parque más cercano?")}</b><br><span class="note">${t("Comparte tu ubicación y te mostramos los 3 más cercanos con la ruta para llegar.")}</span></div><button class="btn primary" type="button" id="near3">${svgI("locate",16)} ${t("Ver los más cercanos")}</button></div>`;

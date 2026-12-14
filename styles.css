@@ -201,8 +201,9 @@ header.top .btn,header.top .langsel{white-space:nowrap;flex:none}
 
 /* Entrenadores */
 .tag.coach{background:var(--accent);color:var(--accent-ink)}
-.coach-cta{display:flex;gap:12px;align-items:center;justify-content:space-between;border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:14px;padding:12px 14px;margin-top:8px;background:var(--bg)}
-.coach-cta .btn{flex:none}
+.coach-cta{display:flex;gap:12px;align-items:center;justify-content:space-between;border-radius:14px;padding:12px 14px;background:var(--accent);color:var(--accent-ink)}
+.coach-cta .note{color:var(--accent-ink);opacity:.85}
+.coach-cta .btn{flex:none;background:var(--accent-ink);color:var(--accent);border-color:var(--accent-ink)}
 @media (max-width:420px){.coach-cta{flex-direction:column;align-items:stretch}}
 .trainers{display:flex;flex-direction:column;gap:10px;margin-top:8px}
 .trainer{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
