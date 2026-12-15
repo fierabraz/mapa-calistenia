@@ -1646,7 +1646,6 @@ async function save(){
     fail(c==="quota"?t("El almacenamiento de este navegador está lleno (modo demostración). Prueba con menos fotos.")
       :c==="photo"?t("No se pudo subir una foto. Revisa la conexión e inténtalo de nuevo.")
       :c==="auth"?t("No se pudo iniciar la sesión anónima. Inténtalo de nuevo en un momento.")
-      :/row-level|limit/i.test(e&&e.message||"")?t("Has añadido muchos parques hoy. Inténtalo mañana.")
       :t("No se pudo guardar el parque. Inténtalo de nuevo."));
   }
 }
