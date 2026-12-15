@@ -88,8 +88,9 @@ create policy "parques: leer" on public.parques for select to anon, authenticate
   using (estado = 'aprobado' or creado_por = auth.uid() or public.is_admin());
 
 drop policy if exists "parques: crear propios" on public.parques;
+-- Sin límite diario de parques: todos entran como pendientes y la administración los revisa.
 create policy "parques: crear propios" on public.parques for insert to authenticated
-  with check (public.parques_hoy(auth.uid()) < 20);
+  with check (true);
 
 drop policy if exists "parques: aprobar (admin)" on public.parques;
 create policy "parques: aprobar (admin)" on public.parques for update to authenticated

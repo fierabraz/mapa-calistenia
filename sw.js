@@ -1,5 +1,5 @@
 // Service worker: la app abre sin conexión y recuerda el mapa y las fotos que ya has visto.
-const VERSION = "v29";
+const VERSION = "v30";
 const SHELL = "shell-" + VERSION;
 const RUNTIME = "runtime-" + VERSION;
 const TILES = "tiles-" + VERSION;
