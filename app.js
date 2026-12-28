@@ -74,8 +74,10 @@ function SupabaseBackend(){
     descripcion:r.descripcion||"",fotos:r.fotos||[],creado:Date.parse(r.creado)||0,creadoPor:r.creado_por,estado:r.estado||"aprobado"});
   const fromCom=r=>({id:r.id,parque:r.parque,usuario:r.usuario,tipo:r.tipo,texto:r.texto||"",creado:Date.parse(r.creado)||0,resuelto:!!r.resuelto});
   const chk=({data,error})=>{if(error)throw error;return data};
-  B.loadParks=async()=>new Map(chk(await sb.from("parques").select("*").order("creado",{ascending:false}).limit(10000)).map(r=>[r.id,fromRow(r)]));
-  B.loadRatings=async()=>chk(await sb.from("valoraciones").select("parque,usuario,estrellas").limit(50000));
+  // Supabase entrega como máximo 1.000 filas por consulta: se piden de a páginas hasta traer todas.
+  const todas=async(q,max=50000)=>{const out=[];for(let i=0;i<max;i+=1000){const p=chk(await q().range(i,i+999));out.push(...p);if(p.length<1000)break}return out};
+  B.loadParks=async()=>new Map((await todas(()=>sb.from("parques").select("*").order("creado",{ascending:false}).order("id"))).map(r=>[r.id,fromRow(r)]));
+  B.loadRatings=async()=>todas(()=>sb.from("valoraciones").select("parque,usuario,estrellas").order("parque").order("usuario"));
   B.loadReports=async()=>chk(await sb.from("comentarios").select("*").neq("tipo","comentario").eq("resuelto",false).limit(5000)).map(fromCom);
   B.loadComments=async id=>chk(await sb.from("comentarios").select("*").eq("parque",id).order("creado",{ascending:false}).limit(200)).map(fromCom);
   B.addPark=async(d,blobs,progress)=>{
@@ -128,7 +130,7 @@ function SupabaseBackend(){
   B.deleteTrainer=async tr=>{const {error,count}=await sb.from("entrenadores").delete({count:"exact"}).eq("id",tr.id);
     if(error)throw error;if(!count)throw Object.assign(new Error("forbidden"),{code:"forbidden"});if(tr.foto)sb.storage.from("fotos").remove([tr.foto])};
   // Comunidad (supabase/comunidad.sql): apodos, check-ins, juntadas y retos con video.
-  B.loadAtletas=async()=>chk(await sb.from("atletas").select("usuario,apodo").limit(50000));
+  B.loadAtletas=async()=>todas(()=>sb.from("atletas").select("usuario,apodo").order("usuario"));
   B.saveApodo=async apodo=>{const me=await ensureUser();chk(await sb.from("atletas").upsert({usuario:me,apodo},{onConflict:"usuario"}));return me};
   B.checkin=async(parque,dia,lat,lng)=>{await ensureUser();chk(await sb.rpc("hacer_checkin",{p_parque:parque,p_dia:dia,p_lat:lat,p_lng:lng}))};
   B.myCheckins=async()=>B.me?chk(await sb.from("checkins").select("parque,dia").eq("usuario",B.me).order("dia",{ascending:false}).limit(3000)):[];

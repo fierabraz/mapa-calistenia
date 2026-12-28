@@ -430,11 +430,18 @@ def leer_config():
 
 def leer_supabase(u, k):
     def get(path):
-        req = urllib.request.Request(f"{u}/rest/v1/{path}", headers={"apikey": k, "Accept": "application/json"})
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return json.load(r)
-    parques = get("parques?select=id,nombre,ciudad,pais,lat,lng,equipamiento,extras,descripcion,fotos&estado=eq.aprobado&order=creado&limit=50000")
-    valoraciones = get("valoraciones?select=parque,estrellas&limit=200000")
+        # Supabase entrega como máximo 1.000 filas por consulta: se piden de a páginas hasta traer todas.
+        out = []
+        while True:
+            req = urllib.request.Request(f"{u}/rest/v1/{path}&limit=1000&offset={len(out)}",
+                                         headers={"apikey": k, "Accept": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                pagina = json.load(r)
+            out += pagina
+            if len(pagina) < 1000:
+                return out
+    parques = get("parques?select=id,nombre,ciudad,pais,lat,lng,equipamiento,extras,descripcion,fotos&estado=eq.aprobado&order=creado,id")
+    valoraciones = get("valoraciones?select=parque,estrellas&order=parque,usuario")
     return parques, valoraciones
 
 
