@@ -76,12 +76,21 @@ Mientras no los cambies, los enlaces llevan a la búsqueda normal de Mercado Lib
 Los entrenadores publican su perfil (foto, presentación, especialidades, precio, WhatsApp/Instagram y hasta 5 parques) desde **¿Eres entrenador?** en la lista o desde la ficha de un parque (`…/#entrenador`). Su perfil aparece en esos parques **solo mientras tenga el mes pagado**. La gente los contacta gratis.
 
 1. **Activar en la base de datos**: SQL Editor → New query → pega [`supabase/entrenadores.sql`](supabase/entrenadores.sql) → Run.
-2. **Precio y forma de pago** en `config.js` → `entrenadores`: `precio`, los datos de `transferencia` (se muestran al entrenador con un botón "Copiar datos" y la instrucción de enviar el comprobante por email) y, más adelante, `pagoUrl` si quieres cobrar con un enlace:
-   ```js
-   entrenadores: { precio: "$5.000 CLP al mes", pagoUrl: "https://www.mercadopago.cl/subscriptions/checkout?preapproval_plan_id=..." }
-   ```
-   El enlace puede ser un plan de suscripción de Mercado Pago, Flow o cualquier otro. Si lo dejas vacío, la web les dice que les escribirás por email.
-3. **Activar a quien paga**: en `#admin` → Entrenadores, busca su email (es privado, solo lo ves tú) y pulsa **+1 mes**. El perfil sale en el mapa hasta esa fecha y se oculta solo cuando vence. También puedes **Pausar** o **Borrar**.
+2. **Precio y forma de pago** en `config.js` → `entrenadores`: `precio`, los datos de `transferencia` (se muestran al entrenador con un botón "Copiar datos" y la instrucción de enviar el comprobante por email) y `mercadoPago: true` cuando tengas listo el cobro automático (abajo). Sin transferencia ni Mercado Pago, la web les dice que les escribirás por email.
+3. **Activar a quien paga por transferencia**: en `#admin` → Entrenadores, busca su email (es privado, solo lo ves tú) y pulsa **+1 mes**. El perfil sale en el mapa hasta esa fecha y se oculta solo cuando vence. También puedes **Pausar** o **Borrar**.
+
+### Cobro automático con Mercado Pago
+
+Con esto el entrenador pulsa **Pagar con Mercado Pago**, autoriza una suscripción de $5.000 al mes con su tarjeta o saldo, y cada cobro aprobado suma 1 mes a su perfil (y lo aprueba si estaba pendiente). Tú no haces nada. La transferencia sigue disponible como alternativa. No hace falta crear un plan en Mercado Pago: la función crea una suscripción para cada entrenador, ligada a su perfil.
+
+1. **Credenciales**: entra a https://www.mercadopago.cl/developers/panel/app → **Crear aplicación** (tipo: pagos online / suscripciones). En **Credenciales de producción** actívalas si te lo pide y copia el **Access Token** (`APP_USR-…`). Es secreto: no lo pegues en `config.js` ni en GitHub.
+2. **Base de datos**: vuelve a ejecutar [`supabase/entrenadores.sql`](supabase/entrenadores.sql) (SQL Editor → Run). Agrega las columnas y la tabla `pagos_mp` sin borrar nada.
+3. **Función**: Supabase → **Edge Functions → Deploy a new function → Via Editor**. Nombre: `mercadopago`. Borra el ejemplo, pega [`supabase/functions/mercadopago/index.ts`](supabase/functions/mercadopago/index.ts) y pulsa **Deploy**. Luego, en los ajustes de la función, desactiva **Enforce JWT verification** (Mercado Pago no manda token de Supabase; la función revisa al usuario por su cuenta).
+4. **Secreto**: Edge Functions → **Secrets** → Add new secret: nombre `MP_ACCESS_TOKEN`, valor el Access Token del paso 1. Opcionales: `MP_PRECIO` (por defecto `5000`) y `SITIO_URL` (por defecto `https://mapacalistenia.cl`).
+5. **Avisos (webhooks)**: en tu aplicación de Mercado Pago → **Webhooks → Configurar notificaciones** → modo productivo → URL `https://ktbhzclzjusxauouxzdu.supabase.co/functions/v1/mercadopago` → marca el evento **Planes y suscripciones** → Guardar. Si quieres comprobar la firma de los avisos, copia la **clave secreta** que muestra ahí a un secreto `MP_WEBHOOK_SECRET`.
+6. **Encender el botón**: en `config.js` pon `mercadoPago: true`.
+
+Si un aviso se pierde, no pasa nada: cuando el entrenador vuelve a su perfil la web pregunta a Mercado Pago por sus cobros, y en `#admin` tienes **Revisar pagos de Mercado Pago** para revisarlos todos. Cada cobro se cuenta una sola vez. El entrenador cancela cuando quiera desde su cuenta de Mercado Pago; su perfil sigue publicado hasta la fecha ya pagada. Para probar necesitas otra cuenta de Mercado Pago (no puedes pagarte a ti mismo). Los errores de la función se ven en Edge Functions → `mercadopago` → **Logs**.
 
 **Regalo de 1 mes**: si un entrenador agrega un parque nuevo (desde el mismo teléfono o navegador de su perfil), al aprobar tú ese parque se le suma 1 mes gratis, una sola vez. También vale si el parque ya estaba aprobado y crea su perfil después. Igual tienes que pulsar **Aprobar** en su perfil para que salga en el mapa.
 

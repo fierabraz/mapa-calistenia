@@ -27,6 +27,8 @@ create table if not exists public.entrenadores (
   check (whatsapp <> '' or instagram <> '')
 );
 alter table public.entrenadores add column if not exists regalo boolean not null default false;  -- ya recibió el mes de regalo
+alter table public.entrenadores add column if not exists mp_suscripcion text;  -- id de la suscripción de Mercado Pago
+alter table public.entrenadores add column if not exists mp_estado text;       -- pending, authorized, paused o cancelled
 create index if not exists entrenadores_parques_idx on public.entrenadores using gin (parques);
 
 -- Quien no es admin no puede tocar el estado ni la fecha de pago.
@@ -36,12 +38,16 @@ begin
   if tg_op = 'INSERT' then
     new.usuario := auth.uid();
     new.creado := now();
-    if not public.is_admin() then new.estado := 'pendiente'; new.pagado_hasta := null; new.regalo := false; end if;
+    if not public.is_admin() then
+      new.estado := 'pendiente'; new.pagado_hasta := null; new.regalo := false; new.mp_suscripcion := null; new.mp_estado := null;
+    end if;
   else
     new.usuario := old.usuario;
     new.creado := old.creado;
-    if not public.is_admin() and coalesce(current_setting('app.regalo', true), '') <> '1' then
+    -- app.sistema = '1' lo ponen las funciones automáticas (regalo y Mercado Pago) para poder cambiar estos campos.
+    if not public.is_admin() and coalesce(current_setting('app.sistema', true), '') <> '1' then
       new.estado := old.estado; new.pagado_hasta := old.pagado_hasta; new.regalo := old.regalo;
+      new.mp_suscripcion := old.mp_suscripcion; new.mp_estado := old.mp_estado;
     end if;
   end if;
   new.editado := now();
@@ -81,12 +87,12 @@ language plpgsql security definer set search_path = public as $$
 begin
   if uid is null then return; end if;
   if not exists (select 1 from public.parques where creado_por = uid and estado = 'aprobado') then return; end if;
-  perform set_config('app.regalo', '1', true);
+  perform set_config('app.sistema', '1', true);
   update public.entrenadores
      set pagado_hasta = (greatest(coalesce(pagado_hasta, current_date), current_date) + interval '1 month')::date,
          regalo = true
    where usuario = uid and not regalo;
-  perform set_config('app.regalo', '', true);
+  perform set_config('app.sistema', '', true);
 end $$;
 revoke execute on function public.dar_regalo(uuid) from public, anon, authenticated;
 
@@ -111,3 +117,50 @@ end $$;
 drop trigger if exists regalo_al_crear_entrenador on public.entrenadores;
 create trigger regalo_al_crear_entrenador after insert on public.entrenadores
   for each row execute function public.regalo_al_crear_entrenador();
+
+-- ---------- Mercado Pago: cobro mensual automático ----------
+-- La Edge Function supabase/functions/mercadopago crea la suscripción y, con cada cobro aprobado, llama a mp_registrar_pago.
+-- Cada cobro se anota una sola vez en pagos_mp; si estaba pendiente de revisión, el perfil se aprueba solo al pagar.
+-- Un perfil 'pausado' sigue pausado aunque pague (eso lo decides tú).
+create table if not exists public.pagos_mp (
+  id           text primary key,                 -- id del pago en Mercado Pago
+  entrenador   uuid references public.entrenadores(id) on delete set null,
+  suscripcion  text not null,
+  monto        numeric not null default 0,
+  creado       timestamptz not null default now()
+);
+alter table public.pagos_mp enable row level security;
+drop policy if exists "pagos_mp: leer admin" on public.pagos_mp;
+create policy "pagos_mp: leer admin" on public.pagos_mp for select to authenticated using (public.is_admin());
+
+create or replace function public.mp_guardar_suscripcion(p_entrenador uuid, p_suscripcion text, p_estado text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  perform set_config('app.sistema', '1', true);
+  update public.entrenadores set mp_suscripcion = p_suscripcion, mp_estado = p_estado
+   where id = p_entrenador
+     -- una suscripción vieja (cancelada o sin pagar) no pisa a la nueva
+     and (mp_suscripcion is null or mp_suscripcion = p_suscripcion or p_estado in ('pending', 'authorized'));
+  perform set_config('app.sistema', '', true);
+end $$;
+
+create or replace function public.mp_registrar_pago(p_pago text, p_entrenador uuid, p_suscripcion text, p_monto numeric)
+returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.entrenadores where id = p_entrenador) then return false; end if;
+  insert into public.pagos_mp (id, entrenador, suscripcion, monto) values (p_pago, p_entrenador, p_suscripcion, p_monto)
+  on conflict (id) do nothing;
+  if not found then return false; end if;  -- ese cobro ya se había contado
+  perform set_config('app.sistema', '1', true);
+  update public.entrenadores
+     set pagado_hasta = (greatest(coalesce(pagado_hasta, current_date), current_date) + interval '1 month')::date,
+         estado = case when estado = 'pendiente' then 'aprobado' else estado end
+   where id = p_entrenador;
+  perform set_config('app.sistema', '', true);
+  return true;
+end $$;
+
+revoke execute on function public.mp_guardar_suscripcion(uuid, text, text) from public, anon, authenticated;
+revoke execute on function public.mp_registrar_pago(text, uuid, text, numeric) from public, anon, authenticated;
+grant execute on function public.mp_guardar_suscripcion(uuid, text, text) to service_role;
+grant execute on function public.mp_registrar_pago(text, uuid, text, numeric) to service_role;
